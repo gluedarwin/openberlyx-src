@@ -1,0 +1,6 @@
+dist/
+*.spec
+__pycache__/
+tests/__pycache__/
+.ruff_cache/
+tests/.ruff_cache/

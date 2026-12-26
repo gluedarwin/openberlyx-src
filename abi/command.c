@@ -1,0 +1,228 @@
+#include "abi.h"
+#include "desktop/apps.h"
+#include "internal.h"
+#define cli processes[0]
+static Image local;
+static char queued[8][256];
+static int head, pending;
+static void input(void) {
+    if (!pending)
+        return;
+    for (int i = 0; i < PROCESSES; i++) {
+        Task *t = processes + i;
+        if (t->state != TASK_INPUT)
+            continue;
+        copy(t->input, queued[head]);
+        add(t->input, "\n");
+        t->ninput = strlen(t->input);
+        head = (head + 1) % LEN(queued);
+        pending--;
+        t->state = TASK_RETRY;
+        break;
+    }
+}
+int cli_active(void) {
+    return cli.state != TASK_EXIT;
+}
+static int split(char *s, char **v) {
+    int count = 0;
+    while (*s) {
+        while (*s == ' ')
+            s++;
+        if (!*s)
+            break;
+        if (count == 48)
+            return -1;
+        char *out = s, quote = 0;
+        v[count++] = out;
+        while (*s && (quote || *s != ' ')) {
+            if (*s == quote)
+                quote = 0;
+            else if (!quote && (*s == '"' || *s == 39))
+                quote = *s;
+            else {
+                if (*s == 92 && s[1] && quote != 39)
+                    s++;
+                *out++ = *s;
+            }
+            s++;
+        }
+        if (quote)
+            return -1;
+        if (*s)
+            s++;
+        *out = 0;
+    }
+    return count;
+}
+static void finish(void) {
+    if (cli.state != TASK_EXIT)
+        return;
+    tty_reset();
+    if (cli.nline)
+        out_text(&cli);
+    if (cli.status)
+        cli.print(fmt("berlyx-utils exit %d", cli.status));
+    logline(fmt("ELF exit %d, peak %d KiB", cli.status, cli.peak * 4));
+    for (int i = 1; i < PROCESSES; i++) {
+        Task *t = processes + i;
+        if (!t->pid)
+            continue;
+        if ((t->daemon ||
+             (!cli.status && t->domain.sid != cli.domain.sid && t->state != TASK_ZOMBIE)) &&
+            t->state != TASK_EXIT) {
+            t->daemon = true;
+            if (t->ppid == cli.pid)
+                t->ppid = 1;
+        } else
+            release_task(t);
+    }
+    release_task(&cli);
+    extern void namespace_gc(void);
+    namespace_gc();
+    dirty = true;
+}
+void abi_poll(void) {
+    if (cli.pid && cli.state == TASK_EXIT)
+        finish();
+    if (!cli_active()) {
+        processes_poll();
+        return;
+    }
+    input();
+    processes_poll();
+    finish();
+}
+void cli_key(int act, const char *s) {
+    if (act == ESC) {
+        cli.status = 130;
+        cli.state = TASK_EXIT;
+        finish();
+        return;
+    }
+    if (pending == LEN(queued)) {
+        notice("Input queue full");
+        return;
+    }
+    copy(queued[(head + pending) % LEN(queued)], s);
+    pending++;
+    input();
+}
+static void launch(char **v, int n, void (*print)(const char *)) {
+    if (cli_active()) {
+        print("A command is already running");
+        return;
+    }
+    const Image *img = image_get(v[0]);
+    if (!img)
+        img = image_get(fmt("/bin/%s", v[0]));
+    if (!img) {
+        int id = lookup(cwd, v[0]);
+        if (!strncmp(v[0], "/Home/.fix/", 11)) {
+            int dir = lookup(HOME, ".fix");
+            if (dir >= 0 && nodes[dir].kind == DIR && desktop_access(dir, 1))
+                id = lookup(dir, v[0] + 11);
+        }
+        if (id >= FIRST && nodes[id].kind == TEXT && desktop_access(id, 5)) {
+            local.data = (byte *)files[id];
+            local.size = nodes[id].len;
+            copy(local.path, v[0]);
+            img = &local;
+        }
+    }
+    if (!img) {
+        print("ELF file not found. Type berlyx-utils to list loaded files.");
+        return;
+    }
+    tty_reset();
+    head = pending = 0;
+    int rc = spawn(&cli, img, v, n, cwd, print);
+    if (rc) {
+        release_task(&cli);
+        print(rc == -2 ? "ELF interpreter missing" : fmt("ELF load error %d", rc));
+        return;
+    }
+    run_task(&cli, 40);
+    finish();
+}
+
+bool abi_direct(const char *cmd, char *args, void (*print)(const char *)) {
+    char path[PATH_MAX_OB], line[512];
+    if (!strncmp(cmd, "/usr/bin/", 9))
+        cmd += 9;
+    else if (!strncmp(cmd, "/bin/", 5))
+        cmd += 5;
+    if (eq(cmd, "su") || eq(cmd, "dosu")) {
+        char *v[51] = {"/bin/dosu", "--su"};
+        int offset = eq(cmd, "su") ? 2 : 1;
+        int n = split(args, v + offset);
+        if (n < 0)
+            print("Check quotes or argument count");
+        else
+            launch(v, offset + n, print);
+        return true;
+    }
+    copy(path, fmt("/bin/%s", cmd));
+    if (!image_get(path) && !eq(cmd, "ulimit")) {
+        int dir = lookup(HOME, ".fix");
+        if (dir < 0 || nodes[dir].kind != DIR || !desktop_access(dir, 1) ||
+            lookup(dir, cmd) < FIRST || strchr(cmd, '/'))
+            return false;
+        copy(path, fmt("/Home/.fix/%s", cmd));
+    }
+    bool shell = eq(cmd, "ulimit") || eq(cmd, "[[");
+    for (char *c = args; *c; c++)
+        if (*c == '|' || *c == '>' || *c == '<' || *c == '*' || *c == '$' || *c == '&' || *c == ';')
+            shell = true;
+    if (shell) {
+        copy(line, fmt("%s %s", cmd, args));
+        char *v[] = {"/bin/sh", "-c", line};
+        launch(v, 3, print);
+    } else {
+        char *v[50] = {path};
+        int n = split(args, v + 1);
+        if (n < 0)
+            print("Check quotes or argument count");
+        else
+            launch(v, n + 1, print);
+    }
+    return true;
+}
+void abi_command(const char *cmd, char *args, void (*print)(const char *)) {
+    char *v[50];
+    int n = 0;
+    if (eq(cmd, "busybox"))
+        v[n++] = "/bin/busybox";
+    int extra = split(args, v + n);
+    if (extra < 0) {
+        print("Check quotes or argument count");
+        return;
+    }
+    n += extra;
+    if (eq(cmd, "gui")) {
+        gui_start(n ? v[0] : NULL);
+        return;
+    }
+    if (!n) {
+        for (int i = 0; i < nimages; i++)
+            if (!strncmp(images[i].path, "/bin/", 5))
+                print(images[i].path);
+        return;
+    }
+    launch(v, n, print);
+}
+void start_init(void) {
+    Task *init = processes + PROCESSES - 1;
+    char *args[] = {"/bin/init"};
+    int rc = spawn(init, image_get(args[0]), args, 1, ROOT, logline);
+    if (rc) {
+        release_task(init);
+        logline("Cannot launch init");
+        return;
+    }
+    init->pid = 1;
+    init->ppid = 0;
+    init->domain.uid = init->domain.gid = init->domain.groups[0] = 0;
+    init->daemon = true;
+    logline("BusyBox init PID 1");
+}
