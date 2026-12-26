@@ -2,19 +2,6 @@
 
 This x86-64 build boots the OpenBerlyx kernel. The dark desktop follows the current ChromeOS layout with a centered shelf, a five-column launcher, recent apps, calendar, quick settings and window overview. OpenBerlyx keeps its own applications, branding and wallpaper.
 
-## Screenshots
-
-![OpenBerlyx desktop](docs/screenshots/09-desktop.png)
-
-| | |
-|---|---|
-| ![Port Store and Browser](docs/screenshots/01-port-store-browser.png) | ![Browser and Files side by side](docs/screenshots/02-browser-files-split.png) |
-| ![Launcher](docs/screenshots/06-launcher.png) | ![Terminal help](docs/screenshots/03-terminal-help.png) |
-| ![Terminal with Persian text](docs/screenshots/05-terminal-persian.png) | ![Text Editor with Persian Markdown](docs/screenshots/07-text-editor-persian.png) |
-| ![LuaJIT widgets](docs/screenshots/08-luajit-widgets.png) | ![Task Manager](docs/screenshots/10-task-manager.png) |
-| ![obtop](docs/screenshots/11-obtop.png) | ![BusyBox function list](docs/screenshots/04-terminal-busybox-list.png) |
-| ![su root password setup](docs/screenshots/12-root-password-su.png) | ![dosu root password setup](docs/screenshots/13-root-password-dosu.png) |
-
 ## Start
 
 Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 1 GiB of RAM for BIOS or 2 GiB for UEFI, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
@@ -87,7 +74,7 @@ F2 opens Terminal. The desktop account can install packages under /Home/.fix. Us
     tree /Home
     fix remove pngcheck zlib
 
-The Store opens with F4. Search by name or enter a full category/package. Select a card for details. **Install** uses bundled files when available. Entries marked unverified fetch pkgsrc metadata and upstream source online. The catalog lists 19,358 NetBSD paths. Compatibility depends on the recipe, dependencies and available system calls. Builds run in Terminal and can take several minutes under CPU emulation.
+The Store opens with F4. Search by name or enter a full category/package. Select a card for details. **Install** uses bundled files when available. Online source builds fetch pkgsrc metadata and upstream source online. The catalog lists 19,358 NetBSD paths. Compatibility depends on the recipe, dependencies and available system calls. Builds run in Terminal and can take several minutes under CPU emulation.
 
 FIGlet, Par, PNGCheck, Pigz, zlib and Lzip have bundled sources. PNGCheck and Pigz pull in zlib automatically. To refresh an online source, use `fix install --online graphics/pngcheck`. The NetBSD Makefile and distinfo come from the NetBSD/pkgsrc mirror on GitHub. The source archive comes from cdn.netbsd.org. The guest checks the archive size and both SHA512 and BLAKE2s digests before compilation. Only install trusted code.
 
@@ -125,7 +112,13 @@ When closing a modified document, choose Save to enter or confirm the file name,
 
 Use Ctrl+L for an address, Ctrl+R to reload and Page Up or Page Down to scroll. Try `web www.netbsd.org`. The browser lays out HTML and XHTML with a subset of CSS, images and links. QuickJS runs basic scripts against a small DOM. Explicit TypeScript, JSX and TSX script tags use Sucrase and Preact. PHP and WordPress run on the server and send markup to the browser. Complex CSS, cross-origin assets, modern application frameworks, login flows and interactive forms can fail. A text reader remains available as a fallback. Use trusted test pages and avoid private accounts.
 
-The Store features 119 entries including six offline source packages, eight local applications and 105 online recipes. Online compatibility is unverified. To use BerlyxOffice, select its card, choose Install, then choose Open or search for it in the launcher. Terminal equivalents are `ports install office` and `ports run office`. Nevis edits documents, Bechin edits spreadsheets, Neshoon builds slides, Kesh edits images and Khoon renders audio offline. Switching tabs keeps edits in memory. Save before closing. Format support is partial and described in gui/berlyxoffice/FORMAT_GAPS.md. Try Tasks, Color studio and Word count, or enter `ports install tasks` and `ports run tasks` in Terminal. Tasks saves a checklist in Documents/Tasks.md.
+The Store features 119 entries. The 105 additional entries consist of 70 offline ELF options, 3 bundled source ports and 32 online build attempts. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements. See [BerlyxOffice](office/README.md) for the six new workspaces, native project formats and tested limits.
+
+## Custom builds on OB
+
+Run `fixpkg install par --offline --opt=s --define=TEST=1`. The same options work with `fix install`. Choose optimization 0, 1, 2, 3, s or g. Use `--debug` for unstripped symbols, `--warnings` for -Wall, `--std=c11` or `--std=c++17` to choose a language standard, and `--static` only where archives exist. Repeat `--define=NAME=value` for simple numeric or identifier macros. Options pass directly to GCC or G++ without a shell. They force a source build for the requested package and leave dependency settings unchanged. Custom build systems still require recipes. A compiler option cannot make a missing library available.
+
+Put one package and its options per line in /Home/fix.conf and run `fixpkg sync`. Entries with explicit options rebuild on each sync. Store installs use defaults.
 
 ## Optional VM devices
 
@@ -147,3 +140,9 @@ At the desktop Terminal enter `su` and then try the following commands on a supp
     exit
 
 See docs/FEATURES.md for supported media layouts and XFS restrictions.
+
+### Reproducing the native package checks
+
+With the ISO built and QEMU, Pillow and Python available, run `python3 tests/workloads.py`. The guest invokes fix and runs the installed commands. Set OB_ONLINE=1 to include fetching, compiling and testing lunzip. Set OB_ONLY to a space-separated list of catalog paths for a subset. Run `python3 tests/interactive_ports.py` for keyboard tests and `python3 tests/curses_ports.py hexedit nudoku moon-buggy` for source builds and screenshots. The Store Lua test checks button routing separately.
+
+The workload report covers one small task per tested command. Some checks only inspect headers, configuration or output substrings. They do not establish full feature coverage. A failed probe can also reflect an invalid test case or missing data, particularly for calcurse, tig and wget. The build-blocked rows retain the earlier installation errors. They were not rerun in this pass.

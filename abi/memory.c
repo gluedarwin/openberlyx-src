@@ -424,7 +424,19 @@ unsigned describe_maps(Task *t, char *out, unsigned capacity) {
 
 bool page_fault(U address) {
     U *pte = entry(address, false);
-    return pte && (*pte & SWAPPED) && restore_page(pte) == 0;
+    if (pte && (*pte & SWAPPED))
+        return restore_page(pte) == 0;
+    // Expand only on user, non-present data faults near the active stack.
+    // Never replace existing mappings or grow through the lower guard.
+    U base = address & ~(U)(PAGE - 1);
+    U floor = STACK_TOP - MIN((U)STACK_MAX, task->domain.limit[3][0]);
+    if ((task->regs.error & 21) != 4 || base < floor || base >= task->stack_low ||
+        task->regs.sp > address + 128 || task->regs.sp < floor ||
+        !available_at(base, task->stack_low - base) ||
+        page_alloc(base, task->stack_low - base, 3))
+        return false;
+    task->stack_low = base;
+    return true;
 }
 int advise(U addr, U n, U advice) {
     if (!valid(addr, n))

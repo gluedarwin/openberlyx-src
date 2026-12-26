@@ -9,7 +9,7 @@ enum {
     RANDOM_DEV = -4,
     IMAGE = -5,
     PIPE = -6,
-    SOCKET = -7
+    SOCKET = -7, EVENT_COUNTER = -8
 };
 int bin_dir = -1, usr_bin_dir = -1;
 bool binary_dir(int id) {
@@ -18,6 +18,8 @@ bool binary_dir(int id) {
 enum { CREATE = 64, EXCL = 128, TRUNC = 512, APPEND = 1024, DIRONLY = 65536 };
 const char *descriptor_name(File *f) {
     switch (f->node) {
+    case EVENT_COUNTER:
+        return "anon_inode:[eventfd]";
     case CONSOLE:
         return "/dev/tty";
     case VOID_DEV:
@@ -455,6 +457,32 @@ long random_bytes(U addr, U n) {
 static long io(File *f, U address, U n, bool write, U *pos) {
     if (!f || (write ? (f->flags & 3) == 0 : (f->flags & 3) == 1))
         return -9;
+    if (f->node == EVENT_COUNTER) {
+        if (pos != &f->pos)
+            return -29;
+        if (n < 8)
+            return -22;
+        U value;
+        if (write) {
+            if (from_user(&value, address, 8))
+                return -14;
+            if (value == ~0ULL)
+                return -22;
+            if (value < ~0ULL - f->pos) {
+                f->pos += value;
+                return 8;
+            }
+        } else if (f->pos) {
+            value = f->channel ? 1 : f->pos;
+            if (to_user(address, &value, 8))
+                return -14;
+            f->pos -= value;
+            return 8;
+        }
+        if (!(f->flags & 2048))
+            task->state = TASK_RETRY;
+        return -11;
+    }
     if (!n)
         return 0;
     int id = f->node;
@@ -748,6 +776,8 @@ static long list(File *f, U dest, U size) {
 static int ready(File *f) {
     if (!f)
         return 32;
+    if (f->node == EVENT_COUNTER)
+        return (f->pos ? 1 : 0) | (f->pos < ~0ULL - 1 ? 4 : 0);
     if (f->node == SOCKET)
         return socket_ready(f);
     if (f->node == PIPE || f->fifo) {
@@ -759,6 +789,51 @@ static int ready(File *f) {
     if (f->node == CONSOLE)
         return (task->ninput ? 1 : 0) | 4;
     return 5;
+}
+// fd_set is a single machine word for the 64 descriptors supported by OB.
+static long select_fds(Frame *r) {
+    U n = r->di, ptr[] = {r->si, r->dx, r->r10}, wanted[3] = {0}, result[3] = {0};
+    U tv[2], timeout = ~0ULL;
+    if (n > FD_COUNT)
+        return -22;
+    if (r->r8) {
+        if (from_user(tv, r->r8, sizeof tv))
+            return -14;
+        if (tv[0] > 0xffffffff || tv[1] >= 1000000)
+            return -22;
+        timeout = tv[0] * 1000 + (tv[1] + 999) / 1000;
+    }
+    for (int j = 0; j < 3; j++)
+        if (n && ptr[j] && from_user(wanted + j, ptr[j], 8))
+            return -14;
+    int count = 0, masks[] = {1 | 8 | 16, 4 | 8, 2};
+    for (U i = 0; i < n; i++) {
+        U bit = 1ULL << i;
+        if (!((wanted[0] | wanted[1] | wanted[2]) & bit))
+            continue;
+        if (!file(i))
+            return -9;
+        int events = ready(file(i));
+        for (int j = 0; j < 3; j++)
+            if ((wanted[j] & bit) && (events & masks[j])) {
+                result[j] |= bit;
+                count++;
+            }
+    }
+    if (!task->deadline)
+        task->deadline = r->r8 ? ticks + timeout : ~0ULL;
+    U remaining = task->deadline > ticks ? task->deadline - ticks : 0;
+    if (!count && remaining) {
+        task->state = TASK_RETRY;
+        return -11;
+    }
+    task->deadline = 0;
+    for (int j = 0; j < 3; j++)
+        if (n && ptr[j] && to_user(ptr[j], result + j, 8))
+            return -14;
+    tv[0] = remaining / 1000;
+    tv[1] = remaining % 1000 * 1000;
+    return r->r8 && to_user(r->r8, tv, sizeof tv) ? -14 : count;
 }
 static long poll_fds(U dst, U count, long timeout) {
     if (count > FD_COUNT)
@@ -805,6 +880,8 @@ long fs_call(Frame *r) {
     char name[PATH_MAX_OB], leaf[NAMELEN];
     int rc, parent = -1;
     switch (r->ax) {
+    case 23:
+        return select_fds(r);
     case 7:
         return poll_fds(a, b, (int)c);
     case 271: {
@@ -892,6 +969,47 @@ long fs_call(Frame *r) {
         return open_at(a, b, c, d);
     case 85:
         return open_at(-100, a, CREATE | TRUNC | 1, b);
+    case 284:
+    case 290: {
+        U flags = r->ax == 284 ? 0 : b;
+        if (flags & ~(U)(1 | 2048 | 0x80000))
+            return -22;
+        int fd = next_fd(0);
+        if (fd < 0)
+            return fd;
+        File *event = new_file();
+        if (!event)
+            return -23;
+        *event = (File){.node = EVENT_COUNTER, .channel = flags & 1, .refs = 1,
+                        .flags = 2 | (flags & 2048), .pos = (unsigned)a};
+        task->fd[fd] = event;
+        if (flags & 0x80000)
+            task->cloexec |= 1ULL << fd;
+        return fd;
+    }
+    case 436:
+        // Descriptor tables are already private to each OB process.
+        if ((unsigned)a > (unsigned)b || (c & ~6ULL))
+            return -22;
+        for (unsigned i = a; i < FD_COUNT && i <= (unsigned)b; i++)
+            if (task->fd[i]) {
+                if (c & 4)
+                    task->cloexec |= 1ULL << i;
+                else
+                    close_fd(i);
+            }
+        return 0;
+    case 191:
+    case 192:
+    case 194:
+    case 195:
+        rc = find(-100, a, r->ax == 192 || r->ax == 195 ? 0x20000 : 0, &temp);
+        if (rc)
+            return rc;
+        return r->ax >= 194 ? 0 : -61;
+    case 193:
+    case 196:
+        return !f ? -9 : r->ax == 196 ? 0 : -61;
     case 3:
         return close_fd(a);
     case 5:

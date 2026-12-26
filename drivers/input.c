@@ -1,4 +1,5 @@
 #include "desktop/apps.h"
+#include "abi/abi.h"
 #include "desktop/compositor.h"
 
 // Modern PCI virtio-input. Queue 0 only, writable event buffers. Consume
@@ -413,6 +414,15 @@ void desktop_keycode(int code, bool down) {
             power_start = ticks;
         }
         return;
+    }
+    // Raw editors bind control chords themselves (e.g. mg uses C-x C-c).
+    if (down && control && app == TERMINAL && !overlay && !modal && tty_raw()) {
+        static const char letters[] = "                qwertyuiop    asdfghjkl     zxcvbnm";
+        if (c < sizeof letters - 1 && letters[c] != ' ') {
+            char chord_text[] = {(char)(letters[c] - 'a' + 1), 0};
+            key(0, chord_text);
+            return;
+        }
     }
     if (control && app == WEB && !overlay && !modal && (c == 38 || c == 19)) {
         browser_action(c == 38 ? 651 : 656);

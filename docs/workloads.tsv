@@ -1,0 +1,106 @@
+Catalog path	Route	Workload status	Evidence or blocker
+sysutils/tree	Alpine musl ELF	Output check passed	0 b'.\n\xe2\x94\x9c\xe2\x94\x80\xe2\x94\x80 asm' b''
+archivers/lunzip	pkgsrc source	Output check passed	0 b'alpha\nbeta\n' b''
+sysutils/htop	Alpine musl ELF	Launch only	Entered terminal mode and exited with status 0
+editors/nano	Alpine musl ELF	Output check passed	Typed checknano, saved and read back file
+editors/vim	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+editors/neovim	pkgsrc source	Build blocked	editors/neovim needs a custom build system
+editors/joe	Alpine musl ELF	Output check passed	Typed checkjoe, saved and read back file
+editors/mg	Alpine musl ELF	Probe failed	Timed out after save and exit keys
+editors/ed	Alpine musl ELF	Probe failed	256 b'?\n' b"Bad file descriptor\ncat: can't open 'edited': No such f"
+editors/micro	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources
+editors/zile	pkgsrc source	Build blocked	editors/zile needs a custom build system
+editors/hexedit	pkgsrc source	Launch only	Interactive display checked in QEMU
+editors/nedit	pkgsrc source	Build blocked	x11/libXt needs a custom build system
+sysutils/mc	pkgsrc source	Build blocked	sysutils/mc needs a custom build system
+math/ranger	pkgsrc source	Build blocked	math/ranger needs a custom build system
+sysutils/ncdu	Alpine musl ELF	Launch only	Entered terminal mode and exited with status 0
+sysutils/dust	Alpine musl ELF	Probe failed	6 b'' b"\nthread 'main' panicked at src/main.rs:128:6:\nError set"
+textproc/bat	pkgsrc source	Build blocked	expected one gzip, xz or bzip2 source archive
+textproc/ripgrep	Alpine musl ELF	Output check passed	0 b'alpha\n' b''
+misc/fd	Alpine musl ELF	Probe failed	6 b'' b"\nthread 'main' panicked at /rustc/1159e78c4747b02ef996e"
+sysutils/fzf	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources
+misc/less	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+misc/most	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+misc/tmux	Alpine musl ELF	Probe failed	256 b'' b'error connecting to /tmp/tmux-1000/default (Address fam'
+misc/screen	pkgsrc source	Build blocked	misc/screen needs a custom build system
+misc/dvtm	Alpine musl ELF	Probe failed	Entered terminal mode and faulted (exception 6, exit 132)
+games/sl	Alpine musl ELF	Launch only	Entered terminal mode and exited with status 0
+sysutils/pv	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+sysutils/lsof	Alpine musl ELF	Output check passed	0 b'COMMAND PID USE' b''
+net/rsync	Alpine musl ELF	Probe failed	3584 b'' b'rsync: [sender] pipe: Function not implemented (38)\nrsy'
+www/curl	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+net/wget	Alpine musl ELF	Probe failed	256 b'' b"\nRedirecting output to 'wget-log'.\n"
+net/aria2	pkgsrc source	Build blocked	net/aria2 needs a custom build system
+www/lynx	Alpine musl ELF	Output check passed	0 b'   sampleword\n' b''
+www/links	Alpine musl ELF	Output check passed	0 b' sampleword\n' b''
+www/elinks	Alpine musl ELF	Output check passed	0 b' sampleword\n' b''
+www/w3m	Alpine musl ELF	Output check passed	0 b'sampleword\n' b''
+devel/git	pkgsrc source	Build blocked	devel/git needs pkgsrc variable expansion
+devel/fossil	pkgsrc source	Build blocked	converters/libiconv needs a custom build system
+devel/tig	Alpine musl ELF	Probe failed	256 b'' b'tig: No revisions match the given arguments.\n'
+devel/jq	Alpine musl ELF	Output check passed	0 b'12\n' b''
+textproc/yq	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources
+databases/sqlite3	Alpine musl ELF	Output check passed	0 b'42\n' b''
+lang/python312	OB SDK	Output check passed	0 b'55\n' b''
+devel/gmake	OB SDK	Output check passed	0 b'made\n' b''
+devel/bmake	OB SDK	Output check passed	0 b'made\n' b''
+devel/cmake	pkgsrc source	Build blocked	devel/cmake needs pkgsrc variable expansion
+chat/ninja	pkgsrc source	Build blocked	chat/ninja needs a custom build system
+devel/meson	pkgsrc source	Build blocked	command failed: /bin/gcc -s -o program.out launcher.c
+devel/ccache	Alpine musl ELF	Output check passed	0 b'(default) absol' b''
+devel/nasm	Alpine musl ELF	Output check passed	0 b'ab' b''
+shells/shellcheck	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources
+devel/m4	Alpine musl ELF	Output check passed	0 b'hello\n' b''
+lang/gawk	Alpine musl ELF	Output check passed	0 b'ALPHA\nBETA\n' b''
+devel/diffutils	Alpine musl ELF	Output check passed	256 b'2c2\n< beta\n---\n' b''
+devel/patch	Alpine musl ELF	Output check passed	0 b'patching file t' b''
+converters/dos2unix	Alpine musl ELF	Output check passed	0 b'a\nb\n' b'dos2unix: converting file dos to file unix in Uni
+textproc/xmlstarlet	Alpine musl ELF	Output check passed	0 b'rain' b''
+textproc/Markdown	pkgsrc source	Build blocked	expected one gzip, xz or bzip2 source archive
+converters/pandoc	pkgsrc source	Build blocked	converters/pandoc needs pkgsrc variable expansion
+textproc/aspell	Alpine musl ELF	Probe failed	256 b'' b'Error: No word lists can be found for the language "en_'
+textproc/hunspell	Alpine musl ELF	Output check passed	0 b'alpha\n' b''
+misc/cowsay	pkgsrc source	Build blocked	requires a custom pkgsrc patch: patch-aa
+games/fortune	Alpine musl ELF	Output check passed	0 b"Don't take life" b''
+misc/toilet	pkgsrc source	Build blocked	misc/toilet needs a custom build system
+games/cmatrix	Alpine musl ELF	Launch only	Entered terminal mode and exited with status 0
+games/bastet	pkgsrc source	Build blocked	devel/boost-headers needs pkgsrc variable expansion
+games/nethack	pkgsrc source	Build blocked	games/nethack needs pkgsrc variable expansion
+games/nudoku	pkgsrc source	Launch only	Interactive display checked in QEMU
+games/gnuchess	Alpine musl ELF	Probe failed	124 b'Chess\n' b''
+games/gnugo	pkgsrc source	Build blocked	games/gnugo needs a custom build system
+games/moon-buggy	pkgsrc source	Probe failed	Installed and entered raw mode, blank screen at 4 seconds
+comms/minicom	Alpine musl ELF	Launch only	Setup menu displayed. No serial transfer tested.
+math/units	Alpine musl ELF	Output check passed	0 b'1000\n' b"units: Unable to read units file '/usr/share/units/cpi."
+math/bc	Alpine musl ELF	Output check passed	0 b'37\n' b''
+time/gcal	pkgsrc source	Build blocked	time/gcal needs a custom build system
+time/calcurse	Alpine musl ELF	Probe failed	256 b'' b'args.c: 880: invalid argument combination\n'
+time/taskwarrior	pkgsrc source	Build blocked	time/taskwarrior needs a custom build system
+archivers/zip	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/unzip	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/gzip	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/bzip2	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/xz	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/zstd	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/lz4	Alpine musl ELF	Probe failed	5632 b'' b'Error 22 : threadpool creation error \n'
+archivers/p7zip	Alpine musl ELF	Output check passed	0 b'\n7-Zip (z) 25.0' b''
+archivers/pax	Alpine musl ELF	Output check passed	0 b'sample\n' b''
+archivers/bsdtar	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+archivers/unrar	pkgsrc source	Build blocked	archivers/unrar needs pkgsrc variable expansion
+archivers/cabextract	Alpine musl ELF	Output check passed	0 b'alpha\nbeta\n' b''
+devel/pcre2	Alpine musl ELF	Output check passed	0 b'alpha\n' b''
+graphics/pngcrush	Alpine musl ELF	Output check passed	0 b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHD' b'Warning: versions are d
+graphics/optipng	Alpine musl ELF	Output check passed	0 b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHD' b'** Processing: input.png
+graphics/jpegoptim	Alpine musl ELF	Output check passed	0 b'input.jpg 8x8 2' b''
+graphics/gifsicle	Alpine musl ELF	Output check passed	0 b'* input.gif 1 i' b''
+graphics/ImageMagick	pkgsrc source	Build blocked	graphics/ImageMagick needs pkgsrc variable expansion
+audio/flac	Alpine musl ELF	Output check passed	0 b'fLaC\x00\x00\x00"\x10\x00\x10\x00\x00\x00\x0b' b''
+audio/mpg123	Alpine musl ELF	Output check passed	0 b'RIFF\x98"\x00\x00WAVEfmt' b''
+audio/vorbis-tools	Alpine musl ELF	Output check passed	0 b'OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00)' b''
+audio/opus-tools	Alpine musl ELF	Output check passed	0 b'OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x7f' b''
+audio/lame	Alpine musl ELF	Output check passed	0 b'\xff\xfbP\xc4\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' b''
+audio/wavpack	Alpine musl ELF	Output check passed	0 b'wvpkp\x00\x00\x00\x10\x04\x00\x00:\x11\x00' b''
+audio/moc	pkgsrc source	Build blocked	audio/moc needs a custom build system
+audio/ncmpcpp	pkgsrc source	Build blocked	audio/ncmpcpp needs a custom build system
+multimedia/mpv	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources

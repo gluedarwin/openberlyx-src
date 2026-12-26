@@ -1,7 +1,7 @@
 local u=ui
 local data={
  {8,'FIGlet','NetBSD pkgsrc  •  ASCII banners','فیگلت','ساخت بنر متنی',0x3167d9,'Aa'},
- {12,'BerlyxOffice','Documents, sheets, slides, art & audio','برلیکس آفیس','اسناد، جدول، ارائه، تصویر و صدا',icon=23},
+ {12,'BerlyxOffice','Six workspaces for documents, design and media','برلیکس آفیس','اسناد، جدول، ارائه، تصویر و صدا',icon=23},
  {9,'Par','NetBSD pkgsrc  •  Format paragraphs','پاراگراف','قالب‌بندی متن',0x3167d9,'¶'},
  {5,'Tasks','Checklists saved in Markdown','کارها','فهرست کارهای روزانه',0x3167d9,'✓'},
  {6,'Color studio','Mix RGB and hexadecimal colors','رنگ‌ها','ساخت و تبدیل رنگ',0x984ab6,'RGB'},
@@ -14,6 +14,16 @@ local data={
  {11,'Lzip','LZMA compression  •  C++','Lzip','فشرده‌سازی با سی پلاس پلاس',path='archivers/lzip'},
  {11,'Pigz','Gzip compressor  •  Installs zlib','Pigz','فشرده‌سازی و نصب zlib',path='archivers/pigz'},
  {11,'zlib','C headers and compression library','zlib','کتابخانهٔ فشرده‌سازی',path='devel/zlib'}}
+local bundledSource={['editors/hexedit']=true,['games/nudoku']=true,['games/moon-buggy']=true}
+local native={}
+local manifest=io.open('/usr/lib/fix/ports.tsv','r')
+if manifest then
+  for line in manifest:lines() do
+    local path,cmd,version,libs=line:match('^([^%s]+)%s+([^%s]+)%s+([^%s]+)%s*(.*)$')
+    if path then native[path]={cmd=cmd,version=version,libs=libs} end
+  end
+  manifest:close()
+end
 -- Featured ports use actual paths and summaries from vendor/pkgsrc/catalog.tsv.
 for _,p in ipairs({
   {'tree','sysutils/tree','Print a text or HTML tree diagram...','Print a text or HTML tree diagram of a directory structure',7},
@@ -189,6 +199,7 @@ local function update()
       slot.owned=(d.path and receipt(d)) or (not d.path and installed(d[1]))
       slot.title.text=d[u.fa and 4 or 2]
       slot.sub.text=d[u.fa and 5 or 3]
+      if native[d.path] then slot.sub.text='ELF  •  '..slot.sub.text end
       slot.icon.id=d.icon or d[1]==9 and 22 or d[1]==8 and 2 or d[1]>=8 and 10 or 15+d[1]
       slot.main.text=u.fa and 'جزئیات' or (slot.owned and 'Installed' or 'Details')
     end
@@ -198,11 +209,13 @@ end
 local function details(slot)
   local d=slot.data
   local id,path,has=slot.id,slot.path,slot.owned
+  local runtime=native[path]
+  local available=runtime or bundledSource[path]
   local function close() u.popup(nil) end
   local function apply()
     close()
     if id==12 then u.request(has and 42 or 41)
-    elseif path then u.request(has and 33 or id==10 and 30 or 31,path)
+    elseif path then u.request(has and (available and 34 or 33) or (id==10 and not available) and 30 or 31,path)
     else u.request((has and 10 or 0)+id) end
   end
   local function remove()
@@ -213,7 +226,7 @@ local function details(slot)
   local body=u.column{pad=24,gap=8,bg='fill',radius=24,
     u.row{height=64,gap=16,u.icon{id=slot.icon.id,width=64},u.column{
       u.label{text=slot.title.text,style=u.title},
-      u.label{text=source and 'NetBSD pkgsrc  /  '..source or 'OpenBerlyx  /  Desktop app',color='muted'}}}}
+      u.label{text=runtime and 'OB native ELF  /  '..source or source and 'NetBSD pkgsrc  /  '..source or 'OpenBerlyx  /  Desktop app',color='muted'}}}}
   local line=''
   for word in (d.summary or slot.sub.text):gmatch('%S+') do
     if line~='' and u.measure(line..' '..word,0)>480 then
@@ -224,12 +237,18 @@ local function details(slot)
   end
   body:add(u.label{text=line,height=23})
   body:add(u.label{height=24,color='muted',text=has and 'Installed on this device'
-    or id==10 and 'Online source build • Compatibility unverified'
+    or runtime and ('Offline ELF • Alpine musl '..runtime.version..' • '..runtime.cmd)
+    or bundledSource[path] and 'Offline source build • GCC and ncurses'
+    or path=='archivers/lunzip' and 'Online • Builds with GCC on OpenBerlyx'
+    or id==10 and 'Online source build • May require an additional port'
     or source and 'Bundled source • Builds locally with fix'
-    or id==12 and 'Nevis, Bechin, Neshoon, Kesh and Khoon'
+    or id==12 and 'Kesh, Khoon, Chin, Nevis, Neshoon and Vizi'
     or 'Included on this device • Offline installation'})
+  if runtime then
+    body:add(u.label{height=22,color='muted',text='Shared libraries: '..select(2,runtime.libs:gsub('%.so',''))})
+  end
   body:add(u.space{})
-  local label=has and ((id==10 or path=='devel/zlib') and 'Info' or (u.fa and 'باز کردن' or 'Open')) or (u.fa and 'نصب' or 'Install')
+  local label=has and (((id==10 and not available) or path=='devel/zlib') and 'Info' or (u.fa and 'باز کردن' or 'Open')) or (u.fa and 'نصب' or 'Install')
   body:add(u.row{height=44,gap=10,
     u.button{text=u.fa and 'بستن' or 'Close',width=104,clicked=close},
     u.space{},u.button{text=u.fa and 'حذف' or 'Remove',width=110,hidden=not has,clicked=remove},

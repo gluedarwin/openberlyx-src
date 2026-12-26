@@ -66,8 +66,22 @@ for p in sorted(Path("vendor/pkgsrc").rglob("*")):
 for p in [Path("fix/native.py"), Path("build/fix"), Path("build/obweb"), Path("build/obtop")]:
     if p.exists():
         images["/usr/lib/fix.py" if p.suffix else "/bin/"+p.name] = p.read_bytes()
+images["/bin/fixpkg"] = images["/bin/fix"]
 for p in sorted(Path("gui/berlyxoffice").rglob("*.lua")):
     images["/usr/share/" + str(p.relative_to("gui"))] = p.read_bytes()
+# One copy of each runtime dependency, shared by installed programs.
+ports = Path("vendor/ports")
+with zipfile.ZipFile(ports / "payload.zip") as payload:
+    for line in (ports / "files.tsv").read_text().splitlines():
+        key, package, member, digest = line.split("\t")
+        data = payload.read(key)
+        if hashlib.sha256(data).hexdigest() != digest or "/"+key in images:
+            raise ValueError("invalid or conflicting runtime file: "+key)
+        images["/"+key] = data
+images["/usr/lib/fix/ports.tsv"] = (ports / "ports.tsv").read_bytes()
+for f in Path("vendor/terminal").rglob("*"):
+    if f.is_file():
+        images["/"+str(f.relative_to("vendor/terminal"))] = f.read_bytes()
 assert len(images) < 960
 payload = bytearray()
 for path, data in sorted(images.items()):

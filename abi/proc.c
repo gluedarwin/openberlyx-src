@@ -67,9 +67,10 @@ void system_init(void) {
     // GCC checks directories for existence before searching their headers.
     for (int i = 0; i < nimages; i++) {
         const char *p = images[i].path;
-        if (strncmp(p, "/usr/", 5))
+        // ncurses checks terminfo directories before opening a terminal entry.
+        int parent = !strncmp(p, "/usr/", 5) ? usr : !strncmp(p, "/etc/", 5) ? etc : -1;
+        if (parent < 0)
             continue;
-        int parent = usr;
         p += 5;
         const char *end;
         while ((end = strchr(p, '/')) && parent >= 0) {

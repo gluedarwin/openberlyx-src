@@ -1,5 +1,13 @@
 -- Run with LuaJIT from the source root. Exercise the actual widget hit test
 -- and the Store request channel without starting compilers or downloads.
+local runtime,seen={},{}
+for line in io.lines('vendor/ports/ports.tsv') do runtime[line:match('^%S+')]=true end
+local open=io.open
+function io.open(path,mode)
+  if path=='/usr/lib/fix/ports.tsv' then return open('vendor/ports/ports.tsv',mode) end
+  if path:match('^/Home/') then return nil end
+  return open(path,mode)
+end
 local labels,icons,request={},0,0
 function _paint(kind,x,y,w,h,color,style,text)
   if kind==2 then labels[text]=true end
@@ -11,7 +19,11 @@ end
 function _measure(text) return #text*10 end
 function _receive(id,path)
   request=id
-  if id==30 then assert(path:find('/')) end
+  if id==30 or id==31 then
+    assert(path:find('/') and not seen[path])
+    seen[path]=id
+    if runtime[path] then assert(id==31) end
+  end
   return coroutine.yield()
 end
 ui=dofile('gui/ob.lua')
@@ -43,4 +55,9 @@ for page=1,30 do
   end
   click(1030,577)
 end
+local total,online=0,0
+for path in pairs(runtime) do assert(seen[path]==31,path);total=total+1 end
+for path,id in pairs(seen) do if id==30 then online=online+1 end end
+for _,path in ipairs({"games/nudoku","games/moon-buggy","editors/hexedit"}) do assert(seen[path]==31,path) end
+assert(total==70 and online==32)
 print('PASS',count,'Store detail dialogs and install requests')

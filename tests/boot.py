@@ -63,7 +63,7 @@ class Guest:
         time.sleep(.065)
 
     def type(self, line, enter=True):
-        mapping = {'+': ('shift','equal'), '|': ('shift', 'backslash'), "'": ('apostrophe',), '-': ('minus',), ' ': ('spc',), '>': ('shift', 'dot'), '/': ('slash',),
+        mapping = {'=': ('equal',), '+': ('shift','equal'), '|': ('shift', 'backslash'), "'": ('apostrophe',), '-': ('minus',), ' ': ('spc',), '<': ('shift','comma'), '>': ('shift', 'dot'), '/': ('slash',),
                    '.': ('dot',), '\n': ('ret',)}
         for c in line:
             self.key(*( ("shift",c.lower()) if c.isupper() else mapping.get(c,(c,)) ))

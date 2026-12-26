@@ -54,7 +54,7 @@ void domain_init(Task *t, char **v, int argc) {
     d->sid = d->pgid = t->pid;
     d->started = ticks;
     for (int i = 0; i < 16; i++)
-        d->limit[i][0] = d->limit[i][1] = i == 3   ? 512 * 1024
+        d->limit[i][0] = d->limit[i][1] = i == 3   ? STACK_MAX
                                           : i == 7 ? FD_COUNT
                                           : i == 6 ? PROCESSES
                                                    : ~0ULL;
@@ -175,6 +175,10 @@ long system_call(Frame *r) {
             return -14;
         return ticks / 10;
     }
+    case 122: /* setfsuid: filesystem identity always follows effective uid */
+        return d->uid;
+    case 123: /* setfsgid */
+        return d->gid;
     case 102:
     case 107:
         return d->uid;

@@ -6,7 +6,11 @@ import re
 ROOT = "/usr/pkgsrc/"
 PREFIX = "/Home/.fix/"
 LIMIT = 2 * 1024 * 1024
+CURSES = {"hexedit","nudoku","moon-buggy"}
 PORTS = {
+    "hexedit": ("editors/hexedit","Interactive hexadecimal editor"),
+    "nudoku": ("games/nudoku","Terminal Sudoku"),
+    "moon-buggy": ("games/moon-buggy","Lunar driving game"),
     "figlet": ("misc/figlet", "ASCII banners"),
     "par": ("textproc/par", "Paragraph formatter"),
     "zlib": ("devel/zlib", "Compression library and C headers"),
@@ -235,6 +239,8 @@ def extract(data, filename, checks):
         # Only accept regular source files. Never execute fetched shell recipes.
         if entry[156] in (0,48) and "/" in path:
             leaf = path.split("/",1)[1]
+            if filename=="nudoku-4.0.0.tar.gz" and leaf.startswith("src/"):
+                leaf=leaf[4:]
             if leaf in ("Makefile", "Makefile.in", "GNUmakefile") and size < 262144:
                 write("src."+leaf,blob[i:i+size])
             if leaf == "fonts/standard.flf":
@@ -323,16 +329,53 @@ def source_options(sources, version, recipe):
     return sources, list(dict.fromkeys(flags))[:12]
 
 
-def build(name, port, version, sources, deps, library, recipe):
+def build_options(args):
+    """Only accept individual compiler arguments. No shell or response files."""
+    flags, packages = [], []
+    for arg in args:
+        if arg.startswith("--opt=") and arg[6:] in ("0","1","2","3","s","g"):
+            flags.append("-O"+arg[6:])
+        elif arg.startswith("--define=") and re.fullmatch(
+                r"[A-Za-z_][A-Za-z_0-9]*(=[A-Za-z_0-9.+-]+)?",arg[9:]):
+            flags.append("-D"+arg[9:])
+        elif arg.startswith("--std=") and re.fullmatch(
+                r"(gnu|c)(89|99|11|17|23)|(gnu|c)\+\+(11|14|17|20|23)",arg[6:]):
+            flags.append("-std="+arg[6:])
+        elif arg in ("--debug","--warnings","--static"):
+            flags.append({"--debug":"-g","--warnings":"-Wall","--static":"-static"}[arg])
+        elif arg.startswith("-"):
+            raise ValueError("unknown or invalid build option: "+arg)
+        else:
+            packages.append(arg)
+    if len(flags)>16 or any(len(f)>100 for f in flags):
+        raise ValueError("build options too long")
+    return packages,flags
+
+
+def build(name, port, version, sources, deps, library, recipe, options=()):
     import zlib
     print("Compiling " + port + " on OpenBerlyx", flush=True)
+    flags, libs = [], []
+    if name in CURSES:
+        flags = ["-std=gnu11", "-w", '-DVERSION="'+version.rsplit("-",1)[1]+'"']
+        libs = ["/usr/lib/libncursesw.so.6"]
+        if name == "hexedit":
+            write("config.h", read(ROOT+port+"/config.h"))
+        elif name == "nudoku":
+            sources = ["main.c", "sudoku.c"]
+        else:
+            flags += ["-DRETSIGTYPE=void","-DHAVE_ERRNO_H","-DHAVE_TERMIOS_H",
+                      "-DHAVE_SYS_SELECT_H","-DHAVE_GETOPT_LONG","-DHAVE_GETOPT_H",'-DSCORE_DIR="/Home"']
+            # Avoid the wide-character ncurses key_name declaration.
+            data=read("keyboard.c").replace(b"key_name",b"mb_key_name")
+            os.unlink("keyboard.c")
+            write("keyboard.c",data)
     if name == "figlet":
         sources = "figlet.c zipio.c crc.c inflate.c utf8.c".split()
     if name == "par":
         sources = "par.c buffer.c charset.c errmsg.c reformat.c".split()
     if name == "pigz":
         sources = ["pigz.c", "try.c"]
-    flags, libs = [], []
     if name not in PORTS:
         sources,flags=source_options(sources,version,recipe)
     if not sources or len(sources)>40:
@@ -345,6 +388,7 @@ def build(name, port, version, sources, deps, library, recipe):
         flags = ['-DPROGVERSION="'+version[5:]+'"']
     if name == "zlib":
         flags = ["-DZ_HAVE_UNISTD_H"]
+    flags.extend(options)
     pending = list(deps)
     linked = set()
     while pending:
@@ -366,7 +410,7 @@ def build(name, port, version, sources, deps, library, recipe):
         headers = ["zlib.h","zconf.h"] if name=="zlib" else [f for f in os.listdir(".") if f.endswith(HEADERS)]
         return {f:(read(f),0o644) for f in headers+[archive]}
     compiler = "/bin/g++" if any(not f.endswith(".c") for f in sources) else "/bin/gcc"
-    run(compiler, "-s", "-o", "program.out", *flags, *sources, *libs)
+    run(compiler, *([] if "-g" in flags else ["-s"]), "-o", "program.out", *flags, *sources, *libs)
     binary = read("program.out")
     if not binary.startswith(b"\x7fELF\x02\x01"):
         raise ValueError("expected a 64-bit ELF")
@@ -383,7 +427,35 @@ def cleanup(path):
     os.rmdir(path)
 
 
-def install(port, mode, chain=(), library=False):
+def runtime_packages():
+    packages = {}
+    for line in read("/usr/lib/fix/ports.tsv").decode().splitlines():
+        path, cmd, version, libs = line.split("\t")
+        packages[path] = (cmd, version, libs.split(",") if libs else [])
+    return packages
+
+
+def link_runtime(port, record):
+    cmd, version, libs = record
+    if not simple(cmd):
+        raise ValueError("invalid command name")
+    for lib in libs:
+        if not any(os.path.isfile(p+lib) for p in ("/lib/", "/usr/lib/")):
+            raise ValueError(port+" requires "+lib)
+    sdk = {"python312":"/bin/python3", "gmake":"/bin/make", "bmake":"/bin/bmake"}
+    executable = sdk.get(cmd, "/usr/lib/fix/bin/"+cmd)
+    with open(executable, "rb") as stream:
+        if stream.read(4) != b"\x7fELF":
+            raise ValueError("invalid runtime image")
+    # A tiny per-user command references a read-only executable. Deleting a
+    # receipt never invalidates a shared library used by another program.
+    options = {"xz":" -T1", "zstd":" --single-thread --no-asyncio"}
+    script = ('#!/bin/sh\nexec '+executable+options.get(cmd, "")+' "$@"\n').encode()
+    name = port.split("/")[-1]
+    publish(name, port, version, [], {cmd: (script, 0o755)})
+
+
+def install(port, mode, chain=(), library=False, options=()):
     name = port.split("/")[-1]
     if port in chain:
         raise ValueError("dependency cycle: "+" -> ".join(chain+(port,)))
@@ -394,6 +466,10 @@ def install(port, mode, chain=(), library=False):
         raise ValueError("package name collision: "+port)
     if prior and chain:
         return
+    runtime = runtime_packages().get(port)
+    if runtime and mode != "online" and not library and not options:
+        print("OB native ELF (Alpine musl build): "+port, flush=True)
+        return link_runtime(port, runtime)
     online = mode=="online" or name not in PORTS
     if online and mode=="offline":
         raise ValueError(port+" has no offline source")
@@ -403,7 +479,7 @@ def install(port, mode, chain=(), library=False):
     try:
         os.chdir(tmp)
         version, checks, recipe = metadata(port, online)
-        requirements = dependencies(recipe)
+        requirements = [] if name in CURSES else dependencies(recipe)
         if name not in PORTS and any(key in recipe for key in
                 ("GNU_CONFIGURE=", "USE_CMAKE", "cmake/build.mk", "meson.build.mk", "USE_LIBTOOL=")):
             raise ValueError(port+" needs a custom build system")
@@ -417,7 +493,9 @@ def install(port, mode, chain=(), library=False):
             if dep not in deps:
                 deps.append(dep)
         sources = fetch_sources(port,version,checks,online)
-        items = build(name,port,version,sources,deps,library or name=="zlib",recipe)
+        if options:
+            print("Custom build "+port+" "+" ".join(options),flush=True)
+        items = build(name,port,version,sources,deps,library or name=="zlib",recipe,options)
         publish(name,port,version,deps,items)
     finally:
         os.chdir(base)
@@ -438,9 +516,20 @@ def check_constraint(request, version):
 
 
 def main(args):
+    if args and args[0]=="run" and len(args)>1:
+        port = port_path(args[1])
+        name = port.split("/")[-1]
+        info = receipt(name)
+        if not info or info[0]!=port or not info[3]:
+            raise ValueError("install "+name+" first")
+        command = PREFIX+info[3][0]
+        os.execv(command, [command]+args[2:])
     mode = "online" if "--online" in args else "offline" if "--offline" in args else "auto"
     args = [a for a in args if a not in ("--online","--offline")]
     cmd = args.pop(0) if args else "help"
+    args, options = build_options(args)
+    if options and (cmd!="install" or not args):
+        raise ValueError("use build options with install PORT")
     if cmd=="info" and args:
         name=args[0].split("/")[-1]
         if not simple(name):
@@ -449,6 +538,9 @@ def main(args):
         if not info:
             raise ValueError("package is not installed")
         print(info[0]+"  "+info[1])
+        runtime = runtime_packages().get(info[0])
+        if runtime and runtime[1] == info[1]:
+            print("ELF dependencies: "+", ".join(runtime[2]))
         print("Requires " + (" ".join(info[2]) or "no other ports"))
         for leaf in info[3]:
             print(PREFIX+leaf)
@@ -478,7 +570,7 @@ def main(args):
                         break
         return
     if cmd not in ("install","remove","sync") or (not args and cmd!="sync"):
-        print("fix list | search TERM | info NAME | install PORT... [--online] | remove PORT... | sync")
+        print("fix list | run PORT [args] | search TERM | info NAME | install PORT... [--online|--offline] [--opt=s --define=KEY=1 --std=c11 --debug --warnings --static] | remove PORT... | sync")
         return
     if os.getuid()!=1000:
         raise ValueError("run as the desktop user")
@@ -488,13 +580,18 @@ def main(args):
     if not os.path.isdir(PREFIX):
         os.mkdir(PREFIX.rstrip("/"),0o755)
     for token in args:
+        if cmd=="sync":
+            names,options=build_options(token.split())
+            if len(names)!=1:
+                raise ValueError("one package per fix.conf line")
+            token=names[0]
         name=token.split("/")[-1]
         if cmd=="remove":
             if "/" in token and (not simple(name) or not receipt(name) or receipt(name)[0]!=token):
                 raise ValueError("package path does not match")
             remove(name)
-        elif cmd!="sync" or not simple(name) or not receipt(name):
-            install(port_path(token), mode)
+        elif cmd!="sync" or options or not simple(name) or not receipt(name):
+            install(port_path(token), mode, options=options)
 
 
 if __name__=="__main__":

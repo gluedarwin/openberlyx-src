@@ -288,7 +288,10 @@ int spawn(Task *t, const Image *img, char **args, int argc, int dir, void (*out)
         "COMPILER_PATH=/usr/libexec/gcc/x86_64-alpine-linux-musl/15.2.0:/bin",
         "LIBRARY_PATH=/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0:/usr/lib:/lib",
         "LANG=C",
-        "TERM=dumb",
+        "TERM=linux",
+        "TERMINFO=/etc/terminfo",
+        "LINES=20",
+        "COLUMNS=80",
         "USER=ob",
         "LD_LIBRARY_PATH=/lib:/usr/lib:/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu"};
     return spawn_env(t, img, args, argc, dir, out, env, LEN(env), NULL);
@@ -330,14 +333,15 @@ int spawn_env(Task *t, const Image *img, char **args, int argc, int dir, void (*
             return rc;
     }
     t->brk = t->brk_base = bin.end;
-    U sp = 0x7fff0000;
+    U sp = STACK_TOP;
     U stacksize = (img == &images[1] ? 128 : 512) * 1024;
-    if (page_alloc(sp - stacksize, stacksize, 3))
+    t->stack_low = sp - stacksize;
+    if (page_alloc(t->stack_low, stacksize, 3))
         return -12;
-    U stack[192];
+    U stack[2 * OB_EXEC_VECTOR_LIMIT + 48];
     int k = 0;
     stack[k++] = argc;
-    if (argc + nenv > 144)
+    if (argc + nenv > 2 * OB_EXEC_VECTOR_LIMIT)
         return -7;
     for (int i = 0; i < argc + nenv + 1; i++) {
         if (i == argc) {

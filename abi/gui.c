@@ -68,7 +68,7 @@ long gui_exchange(Frame *r) {
     g->event = r->dx;
     g->count = r->si;
     int a = r->r10;
-    if (g == &store && a >= 30 && a <= 33 && !user_string(remote_port, r->r8, sizeof remote_port))
+    if (g == &store && a >= 30 && a <= 34 && !user_string(remote_port, r->r8, sizeof remote_port))
         g->open = a;
     // Office uses actions 41..43 since 8 and 9 belong to source packages.
     if (g == &store && a >= 41 && a <= 43) {

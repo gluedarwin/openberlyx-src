@@ -360,7 +360,9 @@ void source_request(const char *port, int action) {
         *port == '.' || *port == '-')
         return;
     char request[128];
-    if (action == 33) {
+    if (action == 34)
+        copy(request, fmt("fix run %s", port));
+    else if (action == 33) {
         if (eq(port, "archivers/lzip"))
             copy(request, "lzip --version");
         else if (eq(port, "graphics/pngcheck"))

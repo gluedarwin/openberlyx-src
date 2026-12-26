@@ -1,0 +1,106 @@
+Catalog path	Route	Command	OB guest result	Details
+sysutils/tree	Alpine musl ELF	tree	Smoke passed	Exit 0, 2.2.1-r0; libc.musl-x86_64.so.1
+archivers/lunzip	pkgsrc source	lunzip	Smoke passed	Exit 0, verified and compiled lunzip-1.13 on OB
+sysutils/htop	Alpine musl ELF	htop	Smoke passed	Exit 0, 3.4.1-r2; libc.musl-x86_64.so.1,libncursesw.so.6
+editors/nano	Alpine musl ELF	nano	Smoke passed	Exit 0, 8.7-r0; libc.musl-x86_64.so.1,libncursesw.so.6
+editors/vim	Alpine musl ELF	vim	Smoke passed	Exit 0, 9.2.1352-r0; libc.musl-x86_64.so.1,libncursesw.so.6,libpixman-1.so.0
+editors/neovim	pkgsrc source		Install failed	editors/neovim needs a custom build system
+editors/joe	Alpine musl ELF	joe	Smoke passed	Exit 0, 4.6-r5; libc.musl-x86_64.so.1,libncursesw.so.6
+editors/mg	Alpine musl ELF	mg	Smoke passed	Exit 0, 20250523-r0; libbsd.so.0,libc.musl-x86_64.so.1,libmd.so.0,libncursesw.so.6
+editors/ed	Alpine musl ELF	ed	Smoke passed	Exit 0, 1.22.2-r0; libc.musl-x86_64.so.1
+editors/micro	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources
+editors/zile	pkgsrc source		Install failed	editors/zile needs a custom build system
+editors/hexedit	pkgsrc source	hexedit	Installed	Verified archive, compiled on OB with GCC and ncurses
+editors/nedit	pkgsrc source		Install failed	x11/libXt needs a custom build system
+sysutils/mc	pkgsrc source		Install failed	sysutils/mc needs a custom build system
+math/ranger	pkgsrc source		Install failed	math/ranger needs a custom build system
+sysutils/ncdu	Alpine musl ELF	ncdu	Smoke passed	Exit 0, 1.22-r0; libc.musl-x86_64.so.1,libncursesw.so.6
+sysutils/dust	Alpine musl ELF	dust	Smoke passed	Exit 0, 1.2.3-r0; libc.musl-x86_64.so.1,libgcc_s.so.1
+textproc/bat	pkgsrc source		Install failed	expected one gzip, xz or bzip2 source archive
+textproc/ripgrep	Alpine musl ELF	rg	Smoke passed	Exit 0, 15.1.0-r0; libc.musl-x86_64.so.1,libgcc_s.so.1,libpcre2-8.so.0
+misc/fd	Alpine musl ELF	fd	Smoke passed	Exit 0, 10.2.0-r3; libc.musl-x86_64.so.1,libgcc_s.so.1,libjemalloc.so.2,libstdc++.so.6
+sysutils/fzf	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources
+misc/less	Alpine musl ELF	less	Smoke passed	Exit 0, 685-r0; libc.musl-x86_64.so.1,libncursesw.so.6
+misc/most	Alpine musl ELF	most	Smoke passed	Exit 0, 5.2.0-r2; libc.musl-x86_64.so.1,libslang.so.2
+misc/tmux	Alpine musl ELF	tmux	Smoke passed	Exit 0, 3.6-r0; libc.musl-x86_64.so.1,libevent_core-2.1.so.7,libncursesw.so.6
+misc/screen	pkgsrc source		Install failed	misc/screen needs a custom build system
+misc/dvtm	Alpine musl ELF	dvtm	Smoke passed	Exit 0, 0.15_git20210309-r2; libc.musl-x86_64.so.1,libncursesw.so.6
+games/sl	Alpine musl ELF	sl	Smoke passed	Exit 0, 5.02-r1; libc.musl-x86_64.so.1,libncursesw.so.6
+sysutils/pv	Alpine musl ELF	pv	Smoke passed	Exit 0, 1.10.2-r0; libc.musl-x86_64.so.1
+sysutils/lsof	Alpine musl ELF	lsof	Smoke passed	Exit 0, 4.99.5-r0; libc.musl-x86_64.so.1
+net/rsync	Alpine musl ELF	rsync	Smoke passed	Exit 0, 3.5.2-r1; libacl.so.1,libc.musl-x86_64.so.1,libidn2.so.0,liblz4.so.1,libpopt.so.0,libunistring.so.5,libxxhash.so.0,libz.so.1,libzstd.so.1
+www/curl	Alpine musl ELF	curl	Smoke passed	Exit 0, 8.23.0-r0; libbrotlicommon.so.1,libbrotlidec.so.1,libc.musl-x86_64.so.1,libcares.so.2,libcrypto.so.3,libcurl.so.4,libidn2.so.0,libnghttp2.so.14,libpsl.so.5,libssl.so.3,libunistring.so.5,libz.so.1,libzstd.so.1
+net/wget	Alpine musl ELF	wget	Smoke passed	Exit 0, 1.25.0-r2; libc.musl-x86_64.so.1,libcrypto.so.3,libidn2.so.0,libpcre2-8.so.0,libssl.so.3,libunistring.so.5,libz.so.1
+net/aria2	pkgsrc source		Install failed	net/aria2 needs a custom build system
+www/lynx	Alpine musl ELF	lynx	Smoke passed	Exit 0, 2.9.2-r1; libbz2.so.1,libc.musl-x86_64.so.1,libcrypto.so.3,libintl.so.8,libncursesw.so.6,libssl.so.3,libz.so.1
+www/links	Alpine musl ELF	links	Smoke passed	Exit 0, 2.30-r0; libbz2.so.1,libc.musl-x86_64.so.1,libcrypto.so.3,libevent-2.1.so.7,libssl.so.3,libz.so.1,libzstd.so.1
+www/elinks	Alpine musl ELF	elinks	Smoke passed	Exit 0, 0.18.0-r1; libbrotlicommon.so.1,libbrotlidec.so.1,libc.musl-x86_64.so.1,libcares.so.2,libcrypto.so.3,libcurl.so.4,libexpat.so.1,libgpm.so.2,libidn2.so.0,libintl.so.8,libncursesw.so.6,libnghttp2.so.14,libpsl.so.5,libssl.so.3,libunistring.so.5,libz.so.1,libzstd.so.1
+www/w3m	Alpine musl ELF	w3m	Smoke passed	Exit 0, 0.5.5-r0; libc.musl-x86_64.so.1,libcrypto.so.3,libgc.so.1,libncursesw.so.6,libssl.so.3
+devel/git	pkgsrc source		Install failed	devel/git needs pkgsrc variable expansion
+devel/fossil	pkgsrc source		Install failed	converters/libiconv needs a custom build system
+devel/tig	Alpine musl ELF	tig	Smoke passed	Exit 0, 2.6.1-r0; libc.musl-x86_64.so.1,libncursesw.so.6,libpcre2-8.so.0,libpcre2-posix.so.3
+devel/jq	Alpine musl ELF	jq	Smoke passed	Exit 0, 1.8.2-r0; libc.musl-x86_64.so.1,libjq.so.1,libonig.so.5
+textproc/yq	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources
+databases/sqlite3	Alpine musl ELF	sqlite3	Smoke passed	Exit 0, 3.54.1-r1; libc.musl-x86_64.so.1,libncursesw.so.6,libreadline.so.8
+lang/python312	OB SDK	python312	Smoke passed	Exit 0, 3.12.16-r0; libc.musl-x86_64.so.1
+devel/gmake	OB SDK	gmake	Smoke passed	Exit 0, 4.4.1-r3; libc.musl-x86_64.so.1
+devel/bmake	OB SDK	bmake	Smoke passed	Exit 0, 20251111-r0; libc.musl-x86_64.so.1
+devel/cmake	pkgsrc source		Install failed	devel/cmake needs pkgsrc variable expansion
+chat/ninja	pkgsrc source		Install failed	chat/ninja needs a custom build system
+devel/meson	pkgsrc source		Install failed	command failed: /bin/gcc -s -o program.out launcher.c
+devel/ccache	Alpine musl ELF	ccache	Smoke passed	Exit 0, 4.12.1-r0; libc.musl-x86_64.so.1,libgcc_s.so.1,libhiredis.so.1.3.0,libstdc++.so.6,libxxhash.so.0,libzstd.so.1
+devel/nasm	Alpine musl ELF	nasm	Smoke passed	Exit 0, 2.16.03-r0; libc.musl-x86_64.so.1
+shells/shellcheck	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources
+devel/m4	Alpine musl ELF	m4	Smoke passed	Exit 0, 1.4.20-r0; libc.musl-x86_64.so.1
+lang/gawk	Alpine musl ELF	gawk	Smoke passed	Exit 0, 5.3.2-r2; libc.musl-x86_64.so.1
+devel/diffutils	Alpine musl ELF	diff	Smoke passed	Exit 0, 3.12-r0; libc.musl-x86_64.so.1
+devel/patch	Alpine musl ELF	patch	Smoke passed	Exit 0, 2.8-r0; libc.musl-x86_64.so.1
+converters/dos2unix	Alpine musl ELF	dos2unix	Smoke passed	Exit 0, 7.5.3-r0; libc.musl-x86_64.so.1
+textproc/xmlstarlet	Alpine musl ELF	xmlstarlet	Smoke passed	Exit 0, 1.6.1-r2; libc.musl-x86_64.so.1,libexslt.so.0,liblzma.so.5,libxml2.so.2,libxslt.so.1,libz.so.1
+textproc/Markdown	pkgsrc source		Install failed	expected one gzip, xz or bzip2 source archive
+converters/pandoc	pkgsrc source		Install failed	converters/pandoc needs pkgsrc variable expansion
+textproc/aspell	Alpine musl ELF	aspell	Smoke passed	Exit 0, 0.60.8.1-r0; libaspell.so.15,libc.musl-x86_64.so.1,libintl.so.8,libncursesw.so.6,libstdc++.so.6
+textproc/hunspell	Alpine musl ELF	hunspell	Smoke passed	Exit 0, 1.7.2-r4; libc.musl-x86_64.so.1,libgcc_s.so.1,libhunspell-1.7.so.0,libintl.so.8,libncursesw.so.6,libreadline.so.8,libstdc++.so.6
+misc/cowsay	pkgsrc source		Install failed	requires a custom pkgsrc patch: patch-aa
+games/fortune	Alpine musl ELF	fortune	Smoke passed	Exit 0, 0.1-r5; libbsd.so.0,libc.musl-x86_64.so.1,libmd.so.0
+misc/toilet	pkgsrc source		Install failed	misc/toilet needs a custom build system
+games/cmatrix	Alpine musl ELF	cmatrix	Smoke passed	Exit 0, 2.0-r2; libc.musl-x86_64.so.1,libncursesw.so.6
+games/bastet	pkgsrc source		Install failed	devel/boost-headers needs pkgsrc variable expansion
+games/nethack	pkgsrc source		Install failed	games/nethack needs pkgsrc variable expansion
+games/nudoku	pkgsrc source	nudoku	Installed	Verified archive, compiled on OB with GCC and ncurses
+games/gnuchess	Alpine musl ELF	gnuchess	Smoke passed	Exit 0, 6.3.0-r0; libc.musl-x86_64.so.1
+games/gnugo	pkgsrc source		Install failed	games/gnugo needs a custom build system
+games/moon-buggy	pkgsrc source	moon-buggy	Installed	Verified archive, compiled on OB with GCC and ncurses
+comms/minicom	Alpine musl ELF	minicom	Smoke passed	Exit 0, 2.10-r0; libc.musl-x86_64.so.1,libintl.so.8,libncursesw.so.6
+math/units	Alpine musl ELF	units	Smoke passed	Exit 0, 2.23-r0; libc.musl-x86_64.so.1,libncursesw.so.6,libreadline.so.8
+math/bc	Alpine musl ELF	bc	Smoke passed	Exit 0, 1.08.2-r0; libc.musl-x86_64.so.1,libncursesw.so.6,libreadline.so.8
+time/gcal	pkgsrc source		Install failed	time/gcal needs a custom build system
+time/calcurse	Alpine musl ELF	calcurse	Smoke passed	Exit 0, 4.8.2-r0; libc.musl-x86_64.so.1,libncursesw.so.6
+time/taskwarrior	pkgsrc source		Install failed	time/taskwarrior needs a custom build system
+archivers/zip	Alpine musl ELF	zip	Smoke passed	Exit 0, 3.0-r13; libc.musl-x86_64.so.1
+archivers/unzip	Alpine musl ELF	unzip	Smoke passed	Exit 0, 6.0-r16; libc.musl-x86_64.so.1
+archivers/gzip	Alpine musl ELF	gzip	Smoke passed	Exit 0, 1.14-r3; libc.musl-x86_64.so.1
+archivers/bzip2	Alpine musl ELF	bzip2	Smoke passed	Exit 0, 1.0.8-r6; libc.musl-x86_64.so.1
+archivers/xz	Alpine musl ELF	xz	Smoke passed	Exit 0, 5.8.5-r0; libc.musl-x86_64.so.1,liblzma.so.5
+archivers/zstd	Alpine musl ELF	zstd	Smoke passed	Exit 0, 1.6.0-r1; libc.musl-x86_64.so.1,libzstd.so.1
+archivers/lz4	Alpine musl ELF	lz4	Smoke passed	Exit 0, 1.10.0-r0; libc.musl-x86_64.so.1
+archivers/p7zip	Alpine musl ELF	7zz	Smoke passed	Exit 0, 25.01-r0; libc.musl-x86_64.so.1,libgcc_s.so.1,libstdc++.so.6
+archivers/pax	Alpine musl ELF	pax	Smoke passed	Exit 0, 20240817-r0; libc.musl-x86_64.so.1,libfts.so.0
+archivers/bsdtar	Alpine musl ELF	bsdtar	Smoke passed	Exit 0, 3.8.11-r0; libacl.so.1,libbz2.so.1,libc.musl-x86_64.so.1,libcrypto.so.3,libexpat.so.1,liblz4.so.1,liblzma.so.5,libz.so.1,libzstd.so.1
+archivers/unrar	pkgsrc source		Install failed	archivers/unrar needs pkgsrc variable expansion
+archivers/cabextract	Alpine musl ELF	cabextract	Smoke passed	Exit 0, 1.11-r2; libc.musl-x86_64.so.1,libmspack.so.0
+devel/pcre2	Alpine musl ELF	pcre2grep	Smoke passed	Exit 0, 10.49-r0; libc.musl-x86_64.so.1,libpcre2-8.so.0,libz.so.1
+graphics/pngcrush	Alpine musl ELF	pngcrush	Smoke passed	Exit 0, 1.8.13-r2; libc.musl-x86_64.so.1,libpng16.so.16,libz.so.1
+graphics/optipng	Alpine musl ELF	optipng	Smoke passed	Exit 0, 0.7.8-r0; libc.musl-x86_64.so.1,libpng16.so.16,libz.so.1
+graphics/jpegoptim	Alpine musl ELF	jpegoptim	Smoke passed	Exit 0, 1.5.6-r0; libc.musl-x86_64.so.1,libjpeg.so.8
+graphics/gifsicle	Alpine musl ELF	gifsicle	Smoke passed	Exit 0, 1.96-r0; libc.musl-x86_64.so.1
+graphics/ImageMagick	pkgsrc source		Install failed	graphics/ImageMagick needs pkgsrc variable expansion
+audio/flac	Alpine musl ELF	flac	Smoke passed	Exit 0, 1.4.3-r2; libFLAC.so.12,libc.musl-x86_64.so.1,libogg.so.0
+audio/mpg123	Alpine musl ELF	mpg123	Smoke passed	Exit 0, 1.33.3-r0; libc.musl-x86_64.so.1,libmpg123.so.0,libout123.so.0,libsyn123.so.0
+audio/vorbis-tools	Alpine musl ELF	oggenc	Smoke passed	Exit 0, 1.4.3-r1; libFLAC.so.12,libc.musl-x86_64.so.1,libogg.so.0,libvorbis.so.0,libvorbisenc.so.2
+audio/opus-tools	Alpine musl ELF	opusenc	Smoke passed	Exit 0, 0.2-r1; libFLAC.so.12,libc.musl-x86_64.so.1,libogg.so.0,libopus.so.0,libopusenc.so.0
+audio/lame	Alpine musl ELF	lame	Smoke passed	Exit 0, 3.100-r5; libc.musl-x86_64.so.1,libncursesw.so.6
+audio/wavpack	Alpine musl ELF	wavpack	Smoke passed	Exit 0, 5.8.1-r0; libc.musl-x86_64.so.1,libwavpack.so.1
+audio/moc	pkgsrc source		Install failed	audio/moc needs a custom build system
+audio/ncmpcpp	pkgsrc source		Install failed	audio/ncmpcpp needs a custom build system
+multimedia/mpv	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources

@@ -1,3 +1,4 @@
+#define OB_EXEC_VECTOR_LIMIT 128
 #ifndef OB_TASK_H
 #define OB_TASK_H
 #include "kernel/native.h"
@@ -9,6 +10,7 @@ typedef struct {
         flags, sp, ss;
 } Frame;
 enum {
+    STACK_TOP = 0x7fff0000, STACK_MAX = 8 * 1024 * 1024,
     PAGE = 4096,
     PT_COUNT = 128,
     PROCESSES = 8,
@@ -42,7 +44,7 @@ typedef struct Task {
     U table[PT_COUNT][512] __attribute__((aligned(4096)));
     int ntables;
     U signals[64][4], mask, umask, pending, alt[3];
-    U fs, gs, brk, brk_base, hint, wake;
+    U fs, gs, brk, brk_base, hint, wake, stack_low;
     Frame regs;
     byte fp[512] __attribute__((aligned(16)));
     U cloexec, robust, child_tid, deadline, prior_mask;

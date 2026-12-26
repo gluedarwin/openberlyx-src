@@ -41,7 +41,7 @@ build/obweb: $(B)/quickjs/lib.a gui/web.c gui/web.h gui/page.js gui/channel.h ve
 $(B)/sdk.h: $(shell find gui/berlyxoffice -name "*.lua") build/obtop build/obweb
 build/fix: fix/launcher.c | $(B)
 	$(MUSL_CC) -Os -fPIE -pie -s $< -o $@
-$(B)/sdk.h: $(B)/wall.raw tools/sdk.py $(wildcard vendor/sdk/*) $(shell find vendor/pkgsrc -type f) fix/native.py build/fix
+$(B)/sdk.h: $(shell find vendor/terminal -type f) $(wildcard vendor/ports/*) $(B)/wall.raw tools/sdk.py $(wildcard vendor/sdk/*) $(shell find vendor/pkgsrc -type f) fix/native.py build/fix
 	python3 tools/sdk.py
 $(B)/gcc.h: tools/gcc.py vendor/gcc/SHA256SUMS $(wildcard vendor/gcc/*.apk) | $(B)
 	python3 tools/gcc.py

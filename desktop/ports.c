@@ -14,7 +14,7 @@ const struct port catalog[8] = {
     {"tasks", "Tasks", "Markdown checklist", app_tasks, 0x3171d6},
     {"palette", "Color studio", "Mix RGB colors", app_palette, 0xa14cb6},
     {"words", "Word count", "Document statistics", app_words, 0x087e74},
-    {"office", "BerlyxOffice", "Five creative tools", app_office, 0x3167d9},
+    {"office", "BerlyxOffice", "Six creative workspaces", app_office, 0x3167d9},
 };
 static int current, field, fields;
 static char values[2][14], title[3][48], code[128];

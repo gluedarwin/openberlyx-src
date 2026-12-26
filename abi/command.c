@@ -134,6 +134,21 @@ static void launch(char **v, int n, void (*print)(const char *)) {
         print("ELF file not found. Type berlyx-utils to list loaded files.");
         return;
     }
+    // Match exec_task's script convention for direct Terminal launches.
+    // Limit this path to the immutable shell and never enter dosu through it.
+    char *script[52];
+    if (img == &local && local.size >= 10 && !memcmp(local.data, "#!/bin/sh\n", 10)) {
+        if (n > 50) {
+            print("Too many script arguments");
+            return;
+        }
+        script[0] = "/bin/sh";
+        for (int i = 0; i < n; i++)
+            script[i + 1] = v[i];
+        v = script;
+        n++;
+        img = image_get("/bin/sh");
+    }
     tty_reset();
     head = pending = 0;
     int rc = spawn(&cli, img, v, n, cwd, print);
@@ -148,6 +163,7 @@ static void launch(char **v, int n, void (*print)(const char *)) {
 
 bool abi_direct(const char *cmd, char *args, void (*print)(const char *)) {
     char path[PATH_MAX_OB], line[512];
+    bool explicit_bin = *cmd == '/';
     if (!strncmp(cmd, "/usr/bin/", 9))
         cmd += 9;
     else if (!strncmp(cmd, "/bin/", 5))
@@ -163,6 +179,12 @@ bool abi_direct(const char *cmd, char *args, void (*print)(const char *)) {
         return true;
     }
     copy(path, fmt("/bin/%s", cmd));
+    if (!explicit_bin && strlen(cmd) < NAMELEN - 1 && !strchr(cmd, '/') && !eq(cmd, "ulimit") && !eq(cmd, "fix")) {
+        int dir = lookup(HOME, ".fix");
+        if (dir >= 0 && nodes[dir].kind == DIR && desktop_access(dir, 1) &&
+            lookup(dir, cmd) >= FIRST && lookup(dir, fmt(".%s", cmd)) >= FIRST)
+            copy(path, fmt("/Home/.fix/%s", cmd));
+    }
     if (!image_get(path) && !eq(cmd, "ulimit")) {
         int dir = lookup(HOME, ".fix");
         if (dir < 0 || nodes[dir].kind != DIR || !desktop_access(dir, 1) ||

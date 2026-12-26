@@ -73,13 +73,13 @@ static int fork_task(U flags, U sp, U child_tid) {
 static int vector(U src, char **v, char *buf, int *used) {
     if (!src)
         return 0;
-    for (int i = 0; i <= 72; i++) {
+    for (int i = 0; i <= OB_EXEC_VECTOR_LIMIT; i++) {
         U s;
         if (from_user(&s, src + i * 8, 8))
             return -14;
         if (!s)
             return i;
-        if (i == 72 || *used >= 32768)
+        if (i == OB_EXEC_VECTOR_LIMIT || *used >= 32768)
             return -7;
         v[i] = buf + *used;
         int rc = user_string(v[i], s, 32768 - *used);
@@ -90,7 +90,7 @@ static int vector(U src, char **v, char *buf, int *used) {
     return -7;
 }
 static int exec_task(U pathptr, U argv, U env) {
-    char name[PATH_MAX_OB], *args[72], *vars[72];
+    char name[PATH_MAX_OB], *args[OB_EXEC_VECTOR_LIMIT], *vars[OB_EXEC_VECTOR_LIMIT];
     static char data[32768];
     int rc = user_string(name, pathptr, sizeof name);
     if (rc)
@@ -139,7 +139,7 @@ static int exec_task(U pathptr, U argv, U env) {
     if (!n)
         args[n++] = name;
     if (*interpreter) {
-        if (n >= 72)
+        if (n >= OB_EXEC_VECTOR_LIMIT)
             return -7;
         for (int i = n; i > 1; i--)
             args[i] = args[i - 1];
@@ -154,7 +154,7 @@ static int exec_task(U pathptr, U argv, U env) {
                 !old->domain.root && !old->domain.mnt && !old->domain.no_privs &&
                 console_input(old);
     if (auth && (eq(name, "/bin/su") || eq(name, "/usr/bin/su"))) {
-        if (n >= 72)
+        if (n >= OB_EXEC_VECTOR_LIMIT)
             return -7;
         for (int i = n; i > 1; i--)
             args[i] = args[i - 1];

@@ -34,7 +34,7 @@ SECTIONS
     }
     .paging (NOLOAD) : ALIGN(4K) { gateway_begin = .; *(.paging) gateway_end = .; }
     kernel_end = .;
-    ASSERT(. <= 0x3a000000, "native build requires more than 928 MiB")
+    ASSERT(. <= 0x3b800000, "native build requires more than 952 MiB")
     ASSERT(image_end < 0x9000000, "kernel exceeds disk boot area")
     ASSERT(image_end - data_start <= 65536, "increase installer data snapshot")
     ASSERT(sys_entry < 0x1ff000, "user entry has to be in the first supervisor page")
