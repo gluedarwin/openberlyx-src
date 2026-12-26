@@ -1,0 +1,10 @@
+desktop/assets/wall.svg -text
+tools/Run.cmd text eol=crlf
+
+desktop/assets/fonts/*-OFL.txt -whitespace
+vendor/*-LICENSE -whitespace
+vendor/pkgsrc/*/*/patches/* -whitespace
+vendor/sdk/TYPED-LICENSE -whitespace
+vendor/sdk/stb_image.h -whitespace
+vendor/pkgsrc/devel/zlib/files/** -whitespace
+vendor/pkgsrc/*/*/Makefile -whitespace

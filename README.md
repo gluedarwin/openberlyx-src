@@ -1,0 +1,149 @@
+# OpenBerlyx
+
+This x86-64 build boots the OpenBerlyx kernel. The dark desktop follows the current ChromeOS layout with a centered shelf, a five-column launcher, recent apps, calendar, quick settings and window overview. OpenBerlyx keeps its own applications, branding and wallpaper.
+
+## Screenshots
+
+![OpenBerlyx desktop](docs/screenshots/09-desktop.png)
+
+| | |
+|---|---|
+| ![Port Store and Browser](docs/screenshots/01-port-store-browser.png) | ![Browser and Files side by side](docs/screenshots/02-browser-files-split.png) |
+| ![Launcher](docs/screenshots/06-launcher.png) | ![Terminal help](docs/screenshots/03-terminal-help.png) |
+| ![Terminal with Persian text](docs/screenshots/05-terminal-persian.png) | ![Text Editor with Persian Markdown](docs/screenshots/07-text-editor-persian.png) |
+| ![LuaJIT widgets](docs/screenshots/08-luajit-widgets.png) | ![Task Manager](docs/screenshots/10-task-manager.png) |
+| ![obtop](docs/screenshots/11-obtop.png) | ![BusyBox function list](docs/screenshots/04-terminal-busybox-list.png) |
+| ![su root password setup](docs/screenshots/12-root-password-su.png) | ![dosu root password setup](docs/screenshots/13-root-password-dosu.png) |
+
+## Start
+
+Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 1 GiB of RAM for BIOS or 2 GiB for UEFI, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
+
+- Run `sh run.sh` from the extracted product folder or `Run.cmd` with QEMU installed on Windows.
+- Run `sh run.sh --live` for the ISO with temporary storage.
+- Run `sh run.sh --uefi` for the disk with OVMF, or add `--live` for the ISO. Set `OVMF_DIR` if the firmware files are outside /usr/share/OVMF.
+- From the source tree, build first and use `sh tools/run.sh`.
+
+For the first boot, finish setup with Enter three times. Click the circle at the far left or press Super. Super+Space also opens the launcher. Use Alt+Tab to switch between windows. Search for an application or text file, use arrows to select it and press Enter. Click the date to open the calendar. Click the clock for quick settings. Press F12 for overview, F2 for Terminal, F4 for the local Store or F5 for Settings. Both Alt+Shift and Shift+Alt change the keyboard layout.
+
+## Window manager
+
+Drag a window by its title bar. Drag the bottom-right corner to resize it. Move the pointer to the top edge to maximize or to a side edge to preview a split. Release to apply it. Use F12 for an overview with live previews. F5 → Accessibility offers Reduce motion, Reduce transparency and Increase contrast. In the browser, editor and terminal, swipe vertically on a VirtIO touchscreen or use the wheel.
+
+Run `compositor` at the desktop Terminal prompt for timing, frame reuse and blur counters. Try `OB_MIRROR_HZ=120 sh run.sh` with a QEMU build supporting secondary-vga to attach a second virtual display. Both displays show the same desktop. The 60 Hz primary and the mirror have separate presentation schedules.
+
+See docs/COMPOSITOR.md for the rendering paths, test procedure and limitations. Virtual display timings do not establish physical input latency or panel behavior.
+
+## Commands
+
+Type commands directly in Terminal. Use `commands 1`, `commands 2` and `commands 3` for the three sections of the inventory. The release includes a tab-separated command list with the default executable provider. OpenBerlyx also handles some names directly, such as power controls, `taskmng`, bare `install` and clearing the terminal.
+
+    echo hello > note
+    cat note
+    wc -c note
+    sh -c 'cat note | tr a-z A-Z'
+    vi note
+    zip files.zip note
+    unzip -l files.zip
+    zstd note
+    zstdcat note.zst
+    ip addr
+    vmstat
+    sh
+
+Enter `exit` to leave the shell. Use Ctrl+C to stop the foreground process. In vi, use Escape and `:wq` to save and exit. Give the terminal time to return to the folder prompt before entering the next command. Use the shell for scripts, pipelines and shell expansion.
+
+The 235-command list now uses `obtop` in place of `top`. Read docs/FEATURES.md for supported operations and hardware limits.
+
+## System files and administrator access
+
+Press F1 and choose **System /**, **/bin** or **/usr/bin** in Files. Both binary paths expose the same embedded programs. A group of commands with the same size often shares one BusyBox or OB tools executable. Try `ls /bin | grep dosu` or `cd /usr/bin`, then `ls -l busybox`.
+
+The desktop runs as `ob` (UID 1000). On a fresh disk, open Terminal with F2, type `su` and set the root password twice. The first command only enrolls the password. Do this before sharing access to the VM. Repeat `su` to start an administrator shell and use `exit` to leave it. Use `dosu` for just one command. Enter the root password at the hidden prompt each time.
+
+    id
+    dosu mkdir /root/example
+    dosu sh -c 'echo hello > /root/example/note'
+    dosu cat /root/example/note
+    id
+
+The desktop stays unprivileged while an administrator shell runs. Use `dosu vi /etc/filename` for a protected text file. Live ISO sessions lose new passwords and files on reboot. Use the included disk for persistence.
+
+## Native packages and programming
+
+F2 opens Terminal. The desktop account can install packages under /Home/.fix. Use the supplied disk to keep builds across restarts.
+
+    gcc --version
+    g++ --version
+    fix list
+    fix install graphics/pngcheck
+    fix info pngcheck
+    pngcheck -h
+    fix install lzip
+    lzip --version
+    fix search lunzip
+    fix install archivers/lunzip
+    fix install sysutils/tree
+    tree /Home
+    fix remove pngcheck zlib
+
+The Store opens with F4. Search by name or enter a full category/package. Select a card for details. **Install** uses bundled files when available. Entries marked unverified fetch pkgsrc metadata and upstream source online. The catalog lists 19,358 NetBSD paths. Compatibility depends on the recipe, dependencies and available system calls. Builds run in Terminal and can take several minutes under CPU emulation.
+
+FIGlet, Par, PNGCheck, Pigz, zlib and Lzip have bundled sources. PNGCheck and Pigz pull in zlib automatically. To refresh an online source, use `fix install --online graphics/pngcheck`. The NetBSD Makefile and distinfo come from the NetBSD/pkgsrc mirror on GitHub. The source archive comes from cdn.netbsd.org. The guest checks the archive size and both SHA512 and BLAKE2s digests before compilation. Only install trusted code.
+
+GCC and G++ 15.2.0, libstdc++, GNU Binutils, GNU Make, bmake and CPython 3.12 run through OB's x86-64 ELF interface. `cc` and `c++` use GCC and G++. TinyCC remains available as `tcc`. The binaries come from musl builds. No host compiler or package service participates in guest builds. Try `gcc -o hello hello.c` or `g++ -std=c++20 -o hello hello.cpp`.
+
+The guest builder reads a subset of pkgsrc and make syntax for small C and C++ projects. Packages requiring unsupported make rules, threading, extra languages, large sources or complex build systems may fail. See fix/README.md in the source release. Python also has a reduced set of extension modules.
+
+## Task Manager and obtop
+
+Press F7 or Super+Esc, or type `taskmng`. Select a process and confirm Force terminate to stop an eligible task. PID 1 and other users' processes are protected. Desktop panels share the kernel and appear under Windows. Storage counts allocated filesystem slots. GPU figures measure display memory and show a percentage when the driver knows VRAM capacity. The software renderer has no GPU engine usage counter.
+
+Run `obtop` for a live monitor. Select with the arrows. Sort by CPU, memory, I/O, CPU time or PID with c, m, i, t or p. Use r to reverse, v for file counters, + or - for the refresh period, brackets to change priority and k then y to end a process. Press q to exit. Use `obtop -b -n 1` for a single snapshot.
+
+## Installer and virtualization
+
+F9 opens Disk, Date & time and Packages. Use a blank, dedicated virtual disk for installation. The installer cannot edit arbitrary partitions. Choose optional desktop applications before installing. Source packages build in Terminal. Return with F9.
+
+Check `fetch` or F8 for virtualization status. On the boot CPU the kernel checks firmware permission and processor support before trying Intel VT-x or AMD-V initialization. It leaves firmware lock bits alone. This release has no guest execution interface or VM manager.
+
+## Programs and GUI
+
+Use `berlyx-utils` to list imported images, `berlyx-utils program` to start an imported ELF file and `busybox sh` to launch the included shell. The translator handles a subset of the berlyx-utils x86-64 ABI. CPU instructions run directly in guest user mode. There is no secondary operating system.
+
+Run `gui` for the LuaJIT widget example. Run `gui example.lua` to open a project from your current directory. The Store and example use this toolkit. The desktop compositor and original built-in applications still use C and LVGL. See docs/TOOLKIT.md for a small working example.
+
+Use a disposable VM and trusted programs. This is experimental system software. The dedicated VM image stores local files, and programs can change them. Back up the image before testing.
+
+## Desktop and writing
+
+Drag a title bar to move a window. Click an exposed window to bring it forward. The split button beside Minimize tiles two windows. Use the wheel in Files, Browser, Terminal, Text Editor and the Store. F3 opens the editor. Drag through text, press Shift with the arrows or use Ctrl+A to select. Backspace removes the previous character and Delete removes the next one. Either removes a selection. After the initial delay, holding Alt with Backspace changes the repeat interval from 40 to 16 ms.
+
+The editor wraps English and Persian using the rendered line width. Markdown appears directly in the saved text. Select text and use Ctrl+B for bold, Ctrl+I for italic, Ctrl+M for inline code, Ctrl+U for HTML underline or Ctrl+Shift+X for strikethrough. Ctrl+S saves an existing file in place or asks for a name in Documents.
+
+When closing a modified document, choose Save to enter or confirm the file name, then press Save or Enter. Keeping the existing name updates the original. A new name creates a file in Documents. Discard closes immediately without writing. Cancel or Escape keeps the document open.
+
+Use Ctrl+L for an address, Ctrl+R to reload and Page Up or Page Down to scroll. Try `web www.netbsd.org`. The browser lays out HTML and XHTML with a subset of CSS, images and links. QuickJS runs basic scripts against a small DOM. Explicit TypeScript, JSX and TSX script tags use Sucrase and Preact. PHP and WordPress run on the server and send markup to the browser. Complex CSS, cross-origin assets, modern application frameworks, login flows and interactive forms can fail. A text reader remains available as a fallback. Use trusted test pages and avoid private accounts.
+
+The Store features 119 entries including six offline source packages, eight local applications and 105 online recipes. Online compatibility is unverified. To use BerlyxOffice, select its card, choose Install, then choose Open or search for it in the launcher. Terminal equivalents are `ports install office` and `ports run office`. Nevis edits documents, Bechin edits spreadsheets, Neshoon builds slides, Kesh edits images and Khoon renders audio offline. Switching tabs keeps edits in memory. Save before closing. Format support is partial and described in gui/berlyxoffice/FORMAT_GAPS.md. Try Tasks, Color studio and Word count, or enter `ports install tasks` and `ports run tasks` in Terminal. Tasks saves a checklist in Documents/Tasks.md.
+
+## Optional VM devices
+
+In the product directory, set OB_AUDIO to a QEMU audio backend such as alsa for AC’97 playback. The Windows launcher accepts OB_AUDIO=dsound. Run `beep` in Terminal. This tests analog output through the VM audio backend. Physical headphone jack routing depends on your host and hardware.
+
+The shell launcher accepts OB_HID=1 for a USB keyboard and mouse. Set OB_USB to the path of a disposable raw media image before starting the VM. The guest has write access to this image. Use only a trusted, clean, unmounted copy. Keep a backup.
+
+    OB_HID=1 OB_USB=./test.raw sh run.sh --live
+
+At the desktop Terminal enter `su` and then try the following commands on a supported FAT or ext4 volume.
+
+    lsusb
+    lsblk
+    drive ls /
+    echo hello > sample
+    drive put sample /hello.txt
+    drive get /hello.txt copy
+    cmp sample copy
+    exit
+
+See docs/FEATURES.md for supported media layouts and XFS restrictions.
