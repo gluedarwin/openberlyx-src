@@ -15,6 +15,7 @@ void abi_command(const char *cmd, char *args, void (*print)(const char *));
 void gui_start(const char *);
 void gui_draw(int x, int y, int w, int h);
 void gui_close(int app);
+bool gui_request_close(int id);
 void gui_pointer(bool down, bool click);
 void gui_viewport(int id, int x, int y, int w, int h);
 void gui_key(int action, const char *text);

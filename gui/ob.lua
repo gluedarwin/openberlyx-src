@@ -266,6 +266,7 @@ function ui.run(tree)
       invalid=true
     elseif k>=2 and k<=4 then pointer(k,x,y)
     elseif k==5 then keyboard(code,s)
+    elseif k==7 then root:emit("close")
     elseif k==6 then
       local t=hit(x,y)
       if t and t.kind=='slider' then slide(t,t.value-code*(t.step or .01))

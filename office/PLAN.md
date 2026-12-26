@@ -1,6 +1,6 @@
 # BerlyxOffice implementation plan
 
-M0 provides six launchable workspaces. The portable shell uses Python 3.10+ and Tk. OpenBerlyx hosts its shell with LuaJIT and its retained widgets. Neither shell imports an existing office engine.
+M0 provides six independent editors and a separate process manager. The portable shell uses Python 3.10+ and Tk. OpenBerlyx hosts its shell with LuaJIT and its retained widgets. Neither shell imports an existing office engine.
 
 M1 separates the UI-free project and bounded history in core.py from formats, storage and rendering. Projects use a versioned UTF-8 map. Both shells must preserve fields they do not edit. Writes use a sibling temporary file and a single rename. A failed parse must leave the current document intact.
 

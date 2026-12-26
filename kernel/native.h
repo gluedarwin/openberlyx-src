@@ -173,7 +173,13 @@ enum app {
     PALETTE,
     WORDS,
     OFFICE,
-    LAST_GUI = OFFICE
+    KESH,
+    KHOON,
+    CHIN,
+    NEVIS,
+    NESHOON,
+    VIZI,
+    LAST_GUI = VIZI
 };
 void open_app(int app);
 void edit_file(int id);
@@ -189,7 +195,7 @@ struct port {
     const char *name, *title, *desc, *program;
     int color;
 };
-extern const struct port catalog[8];
+extern const struct port catalog[14];
 int installed(int i);
 bool package(int i, bool remove);
 void run_port(int i);

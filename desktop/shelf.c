@@ -150,12 +150,12 @@ static int match_app(int i) {
 }
 static void app_icon(int id, int x, int y, int size) {
     if (id < SHOW_PORT)
-        icon(id == OFFICE ? 23 : id >= TASKS ? 20 + id - TASKS : id >= WEB ? id + 1 : id, x, y, size);
+        icon(id >= OFFICE ? office_icon(id) : id >= TASKS ? 20 + id - TASKS : id >= WEB ? id + 1 : id, x, y, size);
     else {
         int j = id - SHOW_PORT;
         if (j < 0 || j >= LEN(catalog))
             return;
-        icon(16 + j, x, y, size);
+        icon(j >= 7 ? office_icon(OFFICE + j - 7) : 16 + j, x, y, size);
     }
 }
 static const char *app_title(int id) {
@@ -187,7 +187,7 @@ static void launcher(void) {
         symbol(SYMBOL_CLOSE, x + w - 65, y + 36, 24, ink);
         hit(x + w - 80, y + 22, 56, 52, CLEAR_QUERY);
     }
-    int list[24], n = 0;
+    int list[SCRIPT + LEN(catalog)], n = 0;
     for (int i = 1; i < SCRIPT - 1 + LEN(catalog); i++) {
         int id = match_app(i);
         if (id)
@@ -414,7 +414,7 @@ void shelf(void) {
     roundbox(21, y + 20, 24, 24, 12, ink);
     roundbox(24, y + 23, 18, 18, 9, prefs.dark ? 0x3c4043 : 0xe6edf8);
     hit(3, y + 1, 60, 62, LAUNCH);
-    int ids[20] = {WEB, FILES, TERMINAL, STORE, EDITOR, SETTINGS}, n = 6;
+    int ids[LAST_GUI + 1] = {WEB, FILES, TERMINAL, STORE, EDITOR, SETTINGS}, n = 6;
     for (int i = 1; i <= LAST_GUI; i++) {
         if (!(running & (1u << i)))
             continue;
@@ -640,7 +640,7 @@ bool ui_key(int act, const char *s) {
         return true;
     }
     if (overlay == LAUNCH) {
-        int list[24], n = 0;
+        int list[SCRIPT + LEN(catalog)], n = 0;
         for (int i = 1; i < SCRIPT - 1 + LEN(catalog); i++) {
             int id = match_app(i);
             if (id)

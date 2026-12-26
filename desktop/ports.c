@@ -3,7 +3,7 @@
 #include "abi/abi.h"
 #include "ports.inc"
 
-const struct port catalog[8] = {
+const struct port catalog[14] = {
     {"temp", "Temperature", "Celsius to Fahrenheit", "Celsius|Fahrenheit|x 9 * 5 / 32 +", 0xd75745},
     {"distance", "Distance", "Kilometres to miles", "Kilometres|Miles|x 100000 * 160934 /",
      0x157dc7},
@@ -14,7 +14,14 @@ const struct port catalog[8] = {
     {"tasks", "Tasks", "Markdown checklist", app_tasks, 0x3171d6},
     {"palette", "Color studio", "Mix RGB colors", app_palette, 0xa14cb6},
     {"words", "Word count", "Document statistics", app_words, 0x087e74},
-    {"office", "BerlyxOffice", "Six creative workspaces", app_office, 0x3167d9},
+    {"office", "BerlyxOffice", "Manage six independent apps", app_office, 0x3167d9},
+    {"kesh", "Kesh", "Drawing", app_kesh, 0x3167d9},
+    {"khoon", "Khoon", "Music sequencer", app_khoon, 0x3167d9},
+    {"chin", "Chin", "Spreadsheet", app_chin, 0x3167d9},
+    {"nevis", "Nevis", "Word processor", app_nevis, 0x3167d9},
+    {"neshoon", "Neshoon", "Presentations", app_neshoon, 0x3167d9},
+    {"vizi", "Vizi", "Web design", app_vizi, 0x3167d9},
+
 };
 static int current, field, fields;
 static char values[2][14], title[3][48], code[128];
@@ -24,6 +31,10 @@ int installed(int i) {
 bool package(int i, bool remove) {
     int id = installed(i);
     fs_error = remove ? "Port is not installed" : "Port already installed";
+    if (remove && i >= 7 && (running & (1u << (TASKS + i - 4)))) {
+        fs_error = "Close the app before removing it";
+        return false;
+    }
     if (remove)
         return id >= 0 && erase(id);
     return id < 0 && create(PORTS, catalog[i].name, PACKAGE, catalog[i].program) >= 0;

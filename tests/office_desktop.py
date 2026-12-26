@@ -14,11 +14,10 @@ def widgets(w, cls):
         yield from widgets(child, cls)
 
 
-w = Shell("Kesh")
 with TemporaryDirectory() as folder:
     folder = Path(folder)
     for app, ext in APPS.items():
-        w.tabs[app].invoke()
+        w = Shell(app)
         w.update()
         assert w.doc.app == app
         if app == "Kesh":
@@ -69,4 +68,4 @@ with TemporaryDirectory() as folder:
             else:
                 assert "A & B" in read(path, app)["text"]
         print("PASS", app, OUTPUT[app], flush=True)
-w.destroy()
+        w.destroy()

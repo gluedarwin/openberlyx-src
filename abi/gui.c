@@ -39,7 +39,7 @@ static Window *client_window(void) {
 }
 static int mask(void) {
     int m = 0;
-    for (int i = 0; i < LEN(catalog); i++)
+    for (int i = 0; i <= 7; i++)
         if (installed(i) >= 0)
             m |= 1 << (i == 7 ? 11 : i);
     int dir = lookup(HOME, ".fix");
@@ -69,6 +69,11 @@ long gui_exchange(Frame *r) {
     g->count = r->si;
     int a = r->r10;
     if (g == &store && a >= 30 && a <= 34 && !user_string(remote_port, r->r8, sizeof remote_port))
+        g->open = a;
+    // Restrict management to the dedicated manager, never a generic script.
+    if (g == window_for(OFFICE) && a >= 50 && a < 68)
+        g->open = a;
+    if (g != &store && g >= window_for(KESH) && a == 70)
         g->open = a;
     // Office uses actions 41..43 since 8 and 9 belong to source packages.
     if (g == &store && a >= 41 && a <= 43) {
@@ -129,6 +134,31 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         return;
     if (kind != 1)
         dirty = true;
+    if (kind != 1 && g != &store && g->open == 70) {
+        g->open = 0;
+        drop_client(SCRIPT + (int)(g - scripts));
+        return;
+    }
+    if (kind != 1 && g == window_for(OFFICE) && g->open) {
+        int action = g->open - 50;
+        g->open = 0;
+        int i = action % 6, id = KESH + i, port = 8 + i;
+        if (action < 6) {
+            if (running & (1u << id))
+                open_app(id);
+            else if (installed(port) >= 0 || package(port, false))
+                run_port(port);
+            else
+                notice(fs_error);
+        } else if (action < 12) {
+            if (running & (1u << id)) {
+                open_app(id);
+                if (!gui_request_close(id))
+                    drop_client(id);
+            }
+        } else if (!package(port, true))
+            notice(fs_error);
+    }
     if (g == &store && kind != 1) {
         int id = g->open;
         g->open = 0;
@@ -142,6 +172,15 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         else if (id && installed(id - 1) >= 0)
             run_port(id - 1);
     }
+}
+bool gui_request_close(int id) {
+    if (id < KESH || id > VIZI)
+        return false;
+    Window *g = window_for(id);
+    if (g->failed || g->client.state != TASK_UI)
+        return false;
+    dispatch(g, 7, 0, 0, 0, NULL);
+    return true;
 }
 void gui_close(int id) {
     Window *g = window_for(id);
@@ -183,6 +222,13 @@ void gui_draw(int x, int y, int w, int h) {
         }
     }
     int m = g == &store ? mask() : 0, flags = !!prefs.dark + 2 * !!prefs.farsi;
+    if (app == OFFICE)
+        for (int i = 0; i < 6; i++) {
+            if (installed(8 + i) >= 0)
+                m |= 1 << i;
+            if (running & (1u << (KESH + i)))
+                m |= 1 << (6 + i);
+        }
     if (!g->failed && (w != g->width || h != g->height || flags != g->flags || m != g->mask ||
                        g->accent != (int)accent)) {
         bool first = !g->width;

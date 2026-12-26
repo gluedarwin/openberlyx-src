@@ -68,7 +68,13 @@ const char *app_name(int id) {
                                            {"LuaJIT", "لواجیت"},
                                            {"Tasks", "کارها"},
                                            {"Color studio", "رنگ‌ها"},
-                                           {"Word count", "شمارش واژه"}, {"BerlyxOffice", "برلیکس آفیس"}};
+                                           {"Word count", "شمارش واژه"}, {"BerlyxOffice", "برلیکس آفیس"},
+                                           {"Kesh", "کش"},
+                                           {"Khoon", "خون"},
+                                           {"Chin", "چین"},
+                                           {"Nevis", "نویس"},
+                                           {"Neshoon", "نشون"},
+                                           {"Vizi", "ویزی"}};
     return names[id][!!prefs.farsi];
 }
 void notice(const char *msg) {
@@ -183,7 +189,7 @@ static void window(void) {
     box(x, y + 30, w, 29, side);
     box(x, y + 58, w, 1, stroke);
     hit(x, y, w, 58, DRAG);
-    icon(app == OFFICE ? 23 : app >= TASKS   ? 20 + app - TASKS
+    icon(app >= OFFICE ? office_icon(app) : app >= TASKS   ? 20 + app - TASKS
          : app == POWER ? 0
          : app >= WEB   ? app + 1
                         : app,
@@ -213,6 +219,12 @@ static void window(void) {
     case PALETTE:
     case WORDS:
     case OFFICE:
+    case KESH:
+    case KHOON:
+    case CHIN:
+    case NEVIS:
+    case NESHOON:
+    case VIZI:
     case SCRIPT:
     case STORE:
         gui_draw(x, y, w, h);
@@ -523,6 +535,8 @@ void drop_client(int id) {
         open_app(0);
 }
 void close_window(void) {
+    if (gui_request_close(app))
+        return;
     if (app == WEB)
         page_close();
     if (app == EDITOR && modified) {
@@ -700,6 +714,12 @@ void wheel(int amount) {
     case PALETTE:
     case WORDS:
     case OFFICE:
+    case KESH:
+    case KHOON:
+    case CHIN:
+    case NEVIS:
+    case NESHOON:
+    case VIZI:
     case SCRIPT:
     case STORE:
         gui_wheel(window, amount);

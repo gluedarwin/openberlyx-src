@@ -24,19 +24,16 @@ def button(parent, text, action, active=False):
 
 class Shell(tk.Tk):
     def __init__(self, app):
-        super().__init__()
+        super().__init__(className=app)
         self.geometry("1000x690")
         self.minsize(820, 520)
         self.configure(bg=BG)
-        self.docs = {name: Document(name) for name in APPS}
-        self.tabs = {}
+        self.doc = Document(app)
         top = tk.Frame(self, bg=BG)
-        top.pack(fill="x", padx=20, pady=16)
-        tk.Label(
-            top, text="BerlyxOffice", bg=BG, fg=INK, font=("TkDefaultFont", 14, "bold")
-        ).pack(side="left", padx=(0, 24))
-        for name in APPS:
-            self.tabs[name] = button(top, name, lambda a=name: self.select(a))
+        top.pack(fill="x", padx=20, pady=15)
+        tk.Label(top, text=app, bg=BG, fg=INK, font=("TkDefaultFont", 17, "bold")).pack(
+            side="left"
+        )
         bar = tk.Frame(self, bg=PANEL)
         bar.pack(fill="x")
         for label, action in [
@@ -72,7 +69,7 @@ class Shell(tk.Tk):
             ("y", lambda: self.undo(True)),
         ]:
             self.bind("<Control-" + key + ">", lambda e, f=fn: f())
-        self.select(app)
+        self.refresh()
 
     def describe(self, *_):
         if not self.loading:
@@ -86,15 +83,8 @@ class Shell(tk.Tk):
         title = d.path.name if d.path else "Untitled." + d.ext
         self.title(("* " if d.dirty else "") + title + " — " + d.app)
         self.status.config(text=title + ("    •    Unsaved changes" if d.dirty else ""))
-        for name, tab in self.tabs.items():
-            tab.config(
-                bg=ACCENT if d.app == name else PANEL,
-                fg=BG if d.app == name else INK,
-                text=name + (" *" if self.docs[name].dirty else ""),
-            )
 
-    def select(self, name):
-        self.doc = self.docs[name]
+    def refresh(self):
         self.preview = None
         self.loading = True
         self.desc.set(self.doc.values.get("description", ""))
@@ -108,7 +98,7 @@ class Shell(tk.Tk):
 
     def undo(self, redo=False):
         self.doc.step(redo)
-        self.select(self.doc.app)
+        self.refresh()
 
     def confirm(self):
         if not self.doc.dirty:
@@ -117,18 +107,14 @@ class Shell(tk.Tk):
         return choice is False or (choice is True and self.save())
 
     def quit_checked(self):
-        for name, d in self.docs.items():
-            if d.dirty:
-                self.select(name)
-                if not self.confirm():
-                    return
-        self.destroy()
+        if self.confirm():
+            self.destroy()
 
     def new(self):
         if self.confirm():
             name = self.doc.app
-            self.docs[name] = Document(name)
-            self.select(name)
+            self.doc = Document(name)
+            self.refresh()
 
     def open(self):
         if not self.confirm():
@@ -137,8 +123,8 @@ class Shell(tk.Tk):
         path = files.askopenfilename(filetypes=[(d.app, "*." + d.ext)])
         if path:
             try:
-                self.docs[d.app] = Document.open(d.app, path)
-                self.select(d.app)
+                self.doc = Document.open(d.app, path)
+                self.refresh()
             except (ValueError, OSError) as e:
                 msg.showerror("Open failed", str(e))
 

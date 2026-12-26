@@ -2,7 +2,7 @@
 
 ## Shared
 
-- Switch workspaces while retaining edits.
+- Launch independently, keep edits while switching windows, and confirm unsaved changes on close.
 - Name, describe, open and save .neshoon projects.
 - Undo and redo up to 100 edits.
 - Preserve unknown project fields on save.

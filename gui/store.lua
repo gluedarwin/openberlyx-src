@@ -1,7 +1,7 @@
 local u=ui
 local data={
  {8,'FIGlet','NetBSD pkgsrc  •  ASCII banners','فیگلت','ساخت بنر متنی',0x3167d9,'Aa'},
- {12,'BerlyxOffice','Six workspaces for documents, design and media','برلیکس آفیس','اسناد، جدول، ارائه، تصویر و صدا',icon=23},
+ {12,'BerlyxOffice','Install and manage six independent apps','برلیکس آفیس','اسناد، جدول، ارائه، تصویر و صدا',icon=23},
  {9,'Par','NetBSD pkgsrc  •  Format paragraphs','پاراگراف','قالب‌بندی متن',0x3167d9,'¶'},
  {5,'Tasks','Checklists saved in Markdown','کارها','فهرست کارهای روزانه',0x3167d9,'✓'},
  {6,'Color studio','Mix RGB and hexadecimal colors','رنگ‌ها','ساخت و تبدیل رنگ',0x984ab6,'RGB'},

@@ -3,7 +3,7 @@
 #include "desktop/draw.h"
 
 enum {
-    MINIMIZE = 23,
+    MINIMIZE = LAST_GUI + 1,
     ZOOM,
     DRAG,
     LANG,
@@ -93,6 +93,11 @@ void panel_action(int action);
 void redraw(void);
 void minimize(void);
 void close_window(void);
+void drop_client(int id);
+static inline int office_icon(int id) {
+    static const unsigned char icons[] = {23, 21, 24, 25, 12, 27, 15};
+    return icons[id - OFFICE];
+}
 extern int target_count;
 void widgets_begin(void);
 void widgets_end(void);
@@ -162,7 +167,7 @@ enum {
     NOTIFICATIONS,
     PINNED = 560,
     FILE_RESULT = 3000,
-    SHOW_PORT = 550
+    SHOW_PORT = 540
 };
 
 void browser_key(int, const char *);

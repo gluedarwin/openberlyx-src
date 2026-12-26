@@ -1,7 +1,20 @@
 import argparse
 from .core import APPS
-from .shell import Shell
 
-parser = argparse.ArgumentParser()
-parser.add_argument("app", choices=list(APPS), nargs="?", default="Kesh")
-Shell(parser.parse_args().app).mainloop()
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("app", choices=list(APPS), nargs="?")
+    name = parser.parse_args().app
+    if name:
+        from .sessions import start
+
+        start(name)
+    else:
+        from .manager import Manager
+
+        Manager().mainloop()
+
+
+if __name__ == "__main__":
+    main()

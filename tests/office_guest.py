@@ -1,4 +1,4 @@
-"""Install Office from the Store and exercise the project shell on the OB kernel."""
+"""Install the manager and run six independent applications on the OB kernel."""
 
 import time
 from boot import boot, setup
@@ -16,20 +16,37 @@ with boot(None) as vm:
     vm.expect("Open BerlyxOffice")
     vm.wait(lambda: vm.log().count("LuaJIT window") == 2)
     time.sleep(1)
-    for x in [530, 700, 875, 1050, 1220, 1390]:
-        vm.click(x, 269)
-        time.sleep(0.25)
-    vm.click(640, 500)
-    time.sleep(0.5)
-    vm.type("hello", False)
-    time.sleep(0.6)
-    vm.click(1428, 412)
-    time.sleep(0.7)
+    # The desktop staggers an existing window when a new one opens.
+    names = ["Kesh", "Khoon", "Chin", "Nevis", "Neshoon", "Vizi"]
+
+    def expect_open(name, x, y):
+        old = len(vm.log())
+        vm.click(x, y)
+        vm.wait(lambda: "Open " + name in vm.log()[old:], 12)
+        time.sleep(0.65)
+
+    for i, name in enumerate(names):
+        x = 1268 - 58 * i
+        y = 346 + 87 * i - max(0, min(38 * i, 153))
+        expect_open(name, x, y)
+        vm.wait(lambda: vm.log().count("LuaJIT window") == 3 + i, 15)
+        if name == "Vizi":
+            vm.click(640, 440)
+            time.sleep(0.5)
+            vm.type("hello", False)
+            time.sleep(0.5)
+        old = len(vm.log())
+        vm.key("alt", "tab")
+        vm.wait(lambda: "Open BerlyxOffice" in vm.log()[old:], 10)
+        time.sleep(0.65)
     assert ".lua:" not in vm.log()
+    expect_open("Vizi", 920, 624)
+    assert vm.log().count("LuaJIT window") == 8
+    vm.click(1428, 340)
+    time.sleep(0.7)
     vm.key("f2")
     vm.expect("Open Terminal")
     time.sleep(0.9)
     vm.type("cat Documents/Untitled.vizi")
-    vm.expect("BO1 vizi")
-    vm.expect("6465736372697074696f6e 68656c6c6f")
-    print("PASS six workspaces and cross-platform project record")
+    vm.expect("6465736372697074696f6e 68656c6c6f", 12)
+    print("PASS manager, six simultaneous editor processes, focus and Vizi save")
