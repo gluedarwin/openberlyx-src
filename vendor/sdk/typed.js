@@ -1,0 +1,1 @@
+import {transform} from "sucrase"; import {h, render, Fragment} from "preact"; globalThis.preact={h,render,Fragment};globalThis.transpile=(s,jsx)=>transform(s,{transforms:jsx?["typescript","jsx"]:["typescript"],jsxPragma:"preact.h",jsxFragmentPragma:"preact.Fragment",production:true}).code
