@@ -134,9 +134,8 @@ static Color selected(void) {
     return prefs.dark ? 0x314d73 : 0xc2dcff;
 }
 static void bubble(int x, int y, int w, int h) {
-    for (int i = 14; i > 0; i -= 3)
-        glass(x - i, y + 6 - i, w + i * 2, h + i * 2, 28 + i, 0x081630, 13);
-    frost(x, y, w, h, 28, panel(), 238);
+    shadow(x, y, w, h);
+    frost(x, y, w, h, 22, panel(), 208);
     hit(x, y, w, h, PICK);
 }
 static int match_app(int i) {
@@ -406,7 +405,7 @@ static void overview(void) {
 void shelf(void) {
     int y = height - 64;
     Color bar = prefs.dark ? 0x202124 : 0xd9e7fa;
-    frost(0, y, width, 64, 0, bar, prefs.dark ? 202 : 199);
+    frost(0, y, width, 64, 0, bar, prefs.dark ? 156 : 164);
     glass(0, y, width, 1, 0, WHITE, 69);
     if (overlay == LAUNCH || over(5, y + 4, 56, 56))
         glass(7, y + 6, 52, 52, 26, WHITE, 90);

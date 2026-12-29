@@ -38,7 +38,14 @@ symbols=[
     ("insert_drive_file","ae80ef","5332ab"),
 ]
 data=bytearray()
-for name,top,bottom in symbols:
+art = {1: "files", 3: "theropoda", 6: "network", 13: "browser"}
+for index,(name,top,bottom) in enumerate(symbols):
+    if index in art:
+        source = assets/"apps"/(art[index]+".svg")
+        png = subprocess.check_output(["rsvg-convert","-w","80","-h","80",str(source)])
+        tile = Image.open(BytesIO(png)).convert("RGBA")
+        data.extend(tile.tobytes("raw","BGRA"))
+        continue
     if name.endswith(".png"):
         tile=Image.open(assets/name).convert("RGBA").resize((80,80),Image.Resampling.LANCZOS)
     else:

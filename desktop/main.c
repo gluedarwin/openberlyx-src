@@ -54,10 +54,10 @@ const char *app_name(int id) {
     static const char *const names[][2] = {{"OpenBerlyx", "OpenBerlyx"},
                                            {"Files", "فایل‌ها"},
                                            {"Terminal", "پایانه"},
-                                           {"Text Editor", "ویرایشگر"},
+                                           {"Theropoda", "تروپودا"},
                                            {"Port Store", "فروشگاه"},
                                            {"Settings", "تنظیمات"},
-                                           {"Network", "شبکه"},
+                                           {"Network Manager", "مدیر شبکه"},
                                            {"Task Manager", "مدیریت وظایف"},
                                            {"Fetch", "درباره سیستم"},
                                            {"Installer", "نصاب"},
@@ -68,7 +68,8 @@ const char *app_name(int id) {
                                            {"LuaJIT", "لواجیت"},
                                            {"Tasks", "کارها"},
                                            {"Color studio", "رنگ‌ها"},
-                                           {"Word count", "شمارش واژه"}, {"BerlyxOffice", "برلیکس آفیس"},
+                                           {"Word count", "شمارش واژه"},
+                                           {"BerlyxOffice", "برلیکس آفیس"},
                                            {"Kesh", "کش"},
                                            {"Khoon", "خون"},
                                            {"Chin", "چین"},
@@ -184,32 +185,29 @@ static int target(void) {
 }
 static void window(void) {
     int x = wx, y = wy, w = ww, h = wh;
-    roundbox(x, y, w, h, 19, bg);
-    roundbox(x, y, w, 60, 19, side);
+    roundbox(x, y, w, h, 13, bg);
+    roundbox(x, y, w, 60, 13, side);
     box(x, y + 30, w, 29, side);
     box(x, y + 58, w, 1, stroke);
     hit(x, y, w, 58, DRAG);
-    icon(app >= OFFICE ? office_icon(app) : app >= TASKS   ? 20 + app - TASKS
-         : app == POWER ? 0
-         : app >= WEB   ? app + 1
-                        : app,
-         x + 20, y + 12, 34);
-    label(x + 66, y + 36, BOLD, ink, app_name(app));
-    if (app == TERMINAL)
-        ui_button(x + 254, y + 9, 46, 40, 13, "+", NEW_TERMINAL, bg, accent, TITLE);
-    if (app == TERMINAL)
-        terminal_bar(x + 550, y + 9);
-    int edge = x + w - 44;
-    for (int i = 0; i < 4; i++) {
-        int cx = edge - i * 54;
-        int cmd = ((int[]){CLOSE, ZOOM, MINIMIZE, SPLIT})[i];
-        bool hover = over(cx - 20, y + 9, 40, 40);
-        if (hover)
-            roundbox(cx - 20, y + 9, 40, 40, 20, i ? stroke : 0xf8c3c0);
-        symbol(((int[]){SYMBOL_CLOSE, SYMBOL_MAX, SYMBOL_MIN, SYMBOL_SPLIT})[i], cx - 11, y + 18,
-               22, ink);
-        hit(cx - 20, y + 9, 40, 40, cmd);
+    static const Color colors[] = {0xce291e, 0xf99149, 0x00ae66};
+    static const int commands[] = {CLOSE, MINIMIZE, ZOOM};
+    static const int marks[] = {SYMBOL_CLOSE, SYMBOL_MIN, SYMBOL_MAX};
+    for (int i = 0; i < 3; i++) {
+        int cx = x + 42 + i * 39;
+        roundbox(cx - 15, y + 14, 30, 30, 15, colors[i]);
+        if (over(cx - 18, y + 9, 36, 40))
+            glass(cx - 15, y + 14, 30, 30, 15, WHITE, 55);
+        symbol(marks[i], cx - 10, y + 19, 20, WHITE);
+        hit(cx - 18, y + 9, 36, 40, commands[i]);
     }
+    center(x + w / 2, y + 36, BOLD, ink, app_name(app));
+    if (app == TERMINAL) {
+        ui_button(x + 165, y + 9, 46, 40, 8, "+", NEW_TERMINAL, bg, accent, TITLE);
+        terminal_bar(x + w - 410, y + 9);
+    }
+    symbol(SYMBOL_SPLIT, x + w - 52, y + 18, 22, ink);
+    hit(x + w - 62, y + 9, 42, 40, SPLIT);
     y += 59;
     h -= 73;
     if (app == TERMINAL)

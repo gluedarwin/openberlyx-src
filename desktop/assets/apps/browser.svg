@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" shape-rendering="crispEdges">
+<defs><radialGradient id="sea"><stop stop-color="#42bcff"/><stop offset="1" stop-color="#087add"/></radialGradient>
+<clipPath id="earth"><circle cx="20" cy="20" r="18.5"/></clipPath></defs>
+<circle cx="20" cy="20" r="19.7" fill="#092c6e"/>
+<g clip-path="url(#earth)"><rect width="40" height="40" fill="url(#sea)"/>
+<path d="M0 20H40M20 0V40M2 9Q20 14 38 9M2 31Q20 26 38 31M17 0Q4 20 17 40M23 0Q36 20 23 40" stroke="#0059ba" stroke-width=".7" opacity=".55" fill="none"/>
+<path fill="#7ee676" d="M0 7H11V8H9V10H13V9H16V12H14V14H12V16H10V18H8V20H5V18H3V15H0ZM5 20H8V21H12V22H15V23H17V26H16V28H14V30H13V32H12V35H13V36H11V34H10V30H9V27H8V24H7V22H5ZM28 9H30V6H34V8H36V12H38V15H35V13H33V15H31V13H29V14H26V11H28Z"/>
+<path fill="#c9f9eb" d="M12 5H16V4H20V3H24V6H23V8H21V10H19V8H18V6H15V7H12ZM28 16H34V17H37V18H40V28H37V31H35V34H33V31H32V27H31V24H27V23H26V22H25V19H26V18H28ZM14 38V37H17V36H22V37H26V39H14Z"/>
+</g></svg>

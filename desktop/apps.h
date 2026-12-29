@@ -49,11 +49,13 @@ enum {
     DIALOG_CANCEL,
     EDIT_BODY = 125,
     EDIT_ALL,
-    EDIT_BOLD,
-    EDIT_ITALIC,
-    EDIT_MONO,
-    EDIT_UNDER,
-    EDIT_STRIKE,
+    EDIT_UNDO,
+    EDIT_REDO,
+    EDIT_COMMENT,
+    EDIT_DUPLICATE,
+    EDIT_INDENT,
+    EDIT_OUTDENT,
+    EDIT_TAB,
     EDIT_HOME,
     EDIT_END,
     SET_TAB = 200,
@@ -175,9 +177,9 @@ void browser_action(int);
 void browser_draw(int, int, int, int);
 void page_poll(void);
 void page_close(void);
-void page_draw(int,int,int,int,int);
+void page_draw(int, int, int, int, int);
 bool page_follow(int);
-void page_start(const char *,int);
+void page_start(const char *, int);
 void page_copy(void);
 void browse(const char *);
 void capture_screen(void);

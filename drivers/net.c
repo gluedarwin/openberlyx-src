@@ -1,4 +1,5 @@
 /* One RTL8139 NIC and a single-threaded, polled lwIP network stack. */
+#include "connman_state.h"
 #include "kernel/native.h"
 #include "lwip/dhcp.h"
 #include "lwip/dns.h"
@@ -20,6 +21,32 @@ static char a[24], g[24], ns[24];
 const char *net_state, *address = a, *router = g, *dns = ns;
 bool connected;
 unsigned rx, tx;
+static enum connman_service_state service;
+static uint64_t lease_deadline, retry_at;
+static char mask[24];
+const char *network_mask(void) {
+    return *mask ? mask : "-";
+}
+const char *network_service(void) {
+    const char *label = state2string(service);
+    return label ? label : "unavailable";
+}
+static void transition(enum connman_service_state state, const char *reason) {
+    service = state;
+    connected = is_connected_state(state);
+    net_state = reason;
+    if (!connected)
+        a[0] = g[0] = ns[0] = mask[0] = 0;
+    dirty = true;
+}
+static void configuring(void) {
+    lease_deadline = ticks + 30000;
+    transition(CONNMAN_SERVICE_STATE_CONFIGURATION, "Requesting DHCP lease");
+}
+static void failure(void) {
+    retry_at = ticks + 15000;
+    transition(CONNMAN_SERVICE_STATE_FAILURE, "DHCP failed • retrying in 15 seconds");
+}
 uint32_t sys_now(void) {
     return ticks;
 }
@@ -83,20 +110,25 @@ static err_t configure(struct netif *n) {
 }
 void connect_network(void) {
     if (!io) {
-        net_state = "No RTL8139 adapter";
+        transition(CONNMAN_SERVICE_STATE_UNKNOWN, "No RTL8139 adapter");
         return;
     }
-    dhcp_stop(&nic);
+    if (connected && !prefs.offline && dhcp_renew(&nic) == ERR_OK) {
+        logline("DHCP renewal requested");
+        return;
+    }
+    transition(CONNMAN_SERVICE_STATE_DISCONNECT, "Disconnecting");
+    dhcp_release_and_stop(&nic);
     netif_set_down(&nic);
     netif_set_link_down(&nic);
     netif_set_addr(&nic, ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY));
-    connected = false;
-    a[0] = g[0] = ns[0] = 0;
+    dns_setserver(0, IP_ADDR_ANY);
     if (prefs.offline) {
         outb(io + 0x37, 0);
-        net_state = "Disconnected";
+        transition(CONNMAN_SERVICE_STATE_IDLE, "Disconnected");
         return;
     }
+    transition(CONNMAN_SERVICE_STATE_ASSOCIATION, "Starting Ethernet");
     pos = seq = 0;
     outb(io + 0x37, 0x10);
     for (int n = 0; n < 100000 && (inb(io + 0x37) & 0x10); n++)
@@ -107,7 +139,10 @@ void connect_network(void) {
     outl(io + 0x44, RX_CFG);
     netif_set_link_up(&nic);
     netif_set_up(&nic);
-    net_state = dhcp_start(&nic) == ERR_OK ? "Requesting DHCP lease" : "DHCP failed";
+    if (dhcp_start(&nic) == ERR_OK)
+        configuring();
+    else
+        failure();
 }
 void network_init(void) {
     lwip_init();
@@ -125,6 +160,8 @@ void network_init(void) {
     connect_network();
 }
 void network_poll(void) {
+    static ip4_addr_t last_ip, last_gateway, last_mask;
+    static ip_addr_t last_dns;
     sys_check_timeouts();
     netif_poll_all();
     if (!io || prefs.offline)
@@ -165,16 +202,28 @@ void network_poll(void) {
         outw(io + 0x38, pos - 16);
         outw(io + 0x3e, 0xffff);
     }
-    bool leased = dhcp_supplied_address(&nic);
-    if (leased != connected) {
-        connected = leased;
-        dirty = true;
-        net_state = leased ? "Connected via DHCP" : "Requesting DHCP lease";
-        ipaddr_ntoa_r(&nic.ip_addr, a, sizeof(a));
-        ipaddr_ntoa_r(&nic.gw, g, sizeof(g));
-        ipaddr_ntoa_r(dns_getserver(0), ns, sizeof(ns));
-        logline(fmt("DHCP %s DNS %s", a, ns));
-    }
+    if (dhcp_supplied_address(&nic)) {
+        if (!connected || !ip4_addr_cmp(&last_ip, netif_ip4_addr(&nic)) ||
+            !ip_addr_cmp(&last_dns, dns_getserver(0)) ||
+            !ip4_addr_cmp(&last_gateway, netif_ip4_gw(&nic)) ||
+            !ip4_addr_cmp(&last_mask, netif_ip4_netmask(&nic))) {
+            last_ip = *netif_ip4_addr(&nic);
+            last_gateway = *netif_ip4_gw(&nic);
+            last_mask = *netif_ip4_netmask(&nic);
+            last_dns = *dns_getserver(0);
+            ip4addr_ntoa_r(&last_ip, a, sizeof a);
+            ip4addr_ntoa_r(&last_gateway, g, sizeof g);
+            ip4addr_ntoa_r(&last_mask, mask, sizeof mask);
+            ipaddr_ntoa_r(&last_dns, ns, sizeof ns);
+            transition(CONNMAN_SERVICE_STATE_READY, "Connected via DHCP");
+            logline(fmt("DHCP %s DNS %s", a, ns));
+        }
+    } else if (connected)
+        configuring();
+    else if (service == CONNMAN_SERVICE_STATE_CONFIGURATION && ticks >= lease_deadline)
+        failure();
+    else if (service == CONNMAN_SERVICE_STATE_FAILURE && ticks >= retry_at)
+        connect_network();
 }
 
 static const char *mac_text(const unsigned char *a) {
@@ -186,6 +235,9 @@ static const char *mac_text(const unsigned char *a) {
         s[j * 3 + 2] = j < 5 ? ':' : 0;
     }
     return s;
+}
+const char *network_mac(void) {
+    return io ? mac_text(nic.hwaddr) : "-";
 }
 void arp_list(char *buf, int cap) {
     strcopy(buf, "IP address       HW type     Flags       HW address            Mask     Device\n",

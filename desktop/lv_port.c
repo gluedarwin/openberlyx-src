@@ -159,9 +159,9 @@ void ui_button(int x, int y, int w, int h, int r, const char *s, int id, Color f
 }
 void button(int x, int y, int w, const char *s, int id, bool selected) {
     Color fill = selected ? accent : side;
-    ui_button(x, y, w, 40, 12, s, id, fill, selected ? WHITE : ink, BOLD);
+    ui_button(x, y, w, 40, 6, s, id, fill, selected ? WHITE : ink, BOLD);
     if (over(x, y, w, 40))
-        glass(x, y, w, 40, 12, selected ? WHITE : accent, 32);
+        glass(x, y, w, 40, 6, selected ? WHITE : accent, 32);
 }
 static void meter(lv_obj_t *o, int x, int y, int w, int h, int v, Color color) {
     place(o, x, y, w, h);
@@ -205,7 +205,7 @@ void ui_entry(int x, int y, int w, const char *value, const char *hint, int id, 
         lv_obj_set_scrollbar_mode(field, LV_SCROLLBAR_MODE_OFF);
         lv_obj_set_style_bg_opa(field, LV_OPA_COVER, 0);
         lv_obj_set_style_pad_hor(field, 14, 0);
-        lv_obj_set_style_radius(field, 13, 0);
+        lv_obj_set_style_radius(field, 7, 0);
         lv_obj_set_style_border_width(field, 2, 0);
         lv_obj_set_style_border_side(field, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
         lv_obj_set_style_border_width(field, 2, LV_PART_CURSOR);
@@ -235,7 +235,7 @@ void ui_card(int x, int y, int w, int h, Color color) {
     static lv_obj_t *card;
     if (!card) {
         card = lv_obj_create(lv_scr_act());
-        lv_obj_set_style_radius(card, 17, 0);
+        lv_obj_set_style_radius(card, 10, 0);
         lv_obj_set_style_bg_opa(card, 255, 0);
         lv_obj_set_style_border_width(card, 1, 0);
     }
@@ -248,13 +248,12 @@ void ui_select(int x, int y, int w, int h, int id, bool selected) {
     lv_obj_t *obj = control(x, y, w, h, id);
     if (!obj)
         return;
-    lv_obj_set_style_bg_color(obj, lv_color_hex(selected ? tint : stroke), 0);
-    lv_obj_set_style_bg_opa(obj, selected ? 255 : over(x, y, w, h) ? 145 : 0, 0);
+    lv_obj_set_style_bg_color(
+        obj, lv_color_hex(selected ? accent : (prefs.dark ? 0x505050 : 0xe1e5ec)), 0);
+    lv_obj_set_style_bg_opa(obj, selected || over(x, y, w, h) ? 255 : 218, 0);
     lv_obj_set_style_border_width(obj, 0, 0);
-    lv_obj_set_style_radius(obj, 11, 0);
+    lv_obj_set_style_radius(obj, 5, 0);
     lv_obj_redraw(ctx, obj);
-    if (selected)
-        roundbox(x + 3, y + h / 2 - 10, 4, 20, 2, accent);
 }
 void ui_toggle(int x, int y, int w, const char *title, int id, bool on) {
     static lv_obj_t *sw;

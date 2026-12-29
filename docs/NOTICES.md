@@ -1,6 +1,11 @@
 # Sources and licenses
 
-OpenBerlyx is distributed under the license in LICENSE. The independent user executables and bundled libraries retain their own licenses.
+Original OpenBerlyx code retains the BSD terms in LICENSE. This build includes GPLv2 code in the kernel and distributes the combined kernel under GPLv2. See vendor/GPL-2. Independent user executables, libraries and artwork retain their respective licenses.
+
+- Theropoda adapts duplicate-line and selection handling from [Mousepad](https://github.com/xfce-mirror/mousepad/blob/5d0a92444a5dccf92bacd6f8f7d6a1c80aef261e/mousepad/mousepad-view.c) for the native UTF-8 buffer in desktop/theropoda/edit.h (GPLv2 or later).
+- The line comment logic in desktop/theropoda/lines.h adapts [Helix](https://github.com/helix-editor/helix/blob/ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4/helix-core/src/comment.rs) to C and a single contiguous selection. That file remains under MPL 2.0, see vendor/HELIX-LICENSE. Its source is included in the source archive.
+- drivers/connman_state.h adapts Ethernet service state names and connection checks from [ConnMan](https://github.com/aldebaran/connman/blob/914cf2749d4fc24b54f4a0c44f690090d08af147/src/service.c), copyright Intel Corporation, GPLv2 only. OB handles transitions and DHCP through its own driver and lwIP. The ConnMan daemon and Wi-Fi stack are absent.
+- The four SVG application icons in desktop/assets/apps are vector interpretations of the supplied logo references.
 
 - BusyBox 1.37.0 is GPLv2. The corresponding source archive is vendor/busybox.tar.bz2. Build configuration and compilation are in abi/busybox.sh.
 - LuaJIT 2.1 OpenResty, snapshot 20250117, is MIT licensed. See vendor/luajit.tar.xz and vendor/LUAJIT-LICENSE.

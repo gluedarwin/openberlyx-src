@@ -2,6 +2,21 @@
 
 This x86-64 build boots the OpenBerlyx kernel. The dark desktop follows the current ChromeOS layout with a centered shelf, a five-column launcher, recent apps, calendar, quick settings and window overview. OpenBerlyx keeps its own applications, branding and wallpaper.
 
+## Screenshots
+
+These images show an earlier OpenBerlyx release.
+
+![Desktop](docs/screenshots/09-desktop.png)
+
+| Desktop and apps | Tools and settings |
+| --- | --- |
+| [![Port Store and browser](docs/screenshots/01-port-store-browser.png)](docs/screenshots/01-port-store-browser.png) | [![Browser and Files in split view](docs/screenshots/02-browser-files-split.png)](docs/screenshots/02-browser-files-split.png) |
+| [![Terminal help](docs/screenshots/03-terminal-help.png)](docs/screenshots/03-terminal-help.png) | [![Built-in commands](docs/screenshots/04-terminal-busybox-list.png)](docs/screenshots/04-terminal-busybox-list.png) |
+| [![Persian terminal input](docs/screenshots/05-terminal-persian.png)](docs/screenshots/05-terminal-persian.png) | [![App launcher](docs/screenshots/06-launcher.png)](docs/screenshots/06-launcher.png) |
+| [![Persian text editing](docs/screenshots/07-text-editor-persian.png)](docs/screenshots/07-text-editor-persian.png) | [![LuaJIT widgets](docs/screenshots/08-luajit-widgets.png)](docs/screenshots/08-luajit-widgets.png) |
+| [![Task Manager](docs/screenshots/10-task-manager.png)](docs/screenshots/10-task-manager.png) | [![obtop process monitor](docs/screenshots/11-obtop.png)](docs/screenshots/11-obtop.png) |
+| [![Root access with su](docs/screenshots/12-root-password-su.png)](docs/screenshots/12-root-password-su.png) | [![Privilege elevation with dosu](docs/screenshots/13-root-password-dosu.png)](docs/screenshots/13-root-password-dosu.png) |
+
 ## Start
 
 Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 1 GiB of RAM for BIOS or 2 GiB for UEFI, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
@@ -17,7 +32,7 @@ For the first boot, finish setup with Enter three times. Click the circle at the
 
 Drag a window by its title bar. Drag the bottom-right corner to resize it. Move the pointer to the top edge to maximize or to a side edge to preview a split. Release to apply it. Use F12 for an overview with live previews. F5 → Accessibility offers Reduce motion, Reduce transparency and Increase contrast. In the browser, editor and terminal, swipe vertically on a VirtIO touchscreen or use the wheel.
 
-Run `compositor` at the desktop Terminal prompt for timing, frame reuse and blur counters. Try `OB_MIRROR_HZ=120 sh run.sh` with a QEMU build supporting secondary-vga to attach a second virtual display. Both displays show the same desktop. The 60 Hz primary and the mirror have separate presentation schedules.
+Run `compositor` at the desktop Terminal prompt for timing, frame reuse and scanout statistics. Try `OB_MIRROR_HZ=120 sh run.sh` with a QEMU build supporting secondary-vga to attach a second virtual display. Both displays show the same desktop. The 60 Hz primary and the mirror have separate presentation schedules.
 
 See docs/COMPOSITOR.md for the rendering paths, test procedure and limitations. Virtual display timings do not establish physical input latency or panel behavior.
 
@@ -104,9 +119,24 @@ Use a disposable VM and trusted programs. This is experimental system software. 
 
 ## Desktop and writing
 
-Drag a title bar to move a window. Click an exposed window to bring it forward. The split button beside Minimize tiles two windows. Use the wheel in Files, Browser, Terminal, Text Editor and the Store. F3 opens the editor. Drag through text, press Shift with the arrows or use Ctrl+A to select. Backspace removes the previous character and Delete removes the next one. Either removes a selection. After the initial delay, holding Alt with Backspace changes the repeat interval from 40 to 16 ms.
+Drag a title bar to move a window. Click an exposed window to bring it forward. The split button at the upper right tiles two windows. Use the wheel in Files, Browser, Terminal, Theropoda and the Store. F3 or `theropoda` in Terminal opens the editor. The `edit` alias still works. Drag through text, press Shift with the arrows or use Ctrl+A to select. Backspace removes the previous character and Delete removes the next one. Either removes a selection. After the initial delay, holding Alt with Backspace changes the repeat interval from 40 to 16 ms.
 
-The editor wraps English and Persian using the rendered line width. Markdown appears directly in the saved text. Select text and use Ctrl+B for bold, Ctrl+I for italic, Ctrl+M for inline code, Ctrl+U for HTML underline or Ctrl+Shift+X for strikethrough. Ctrl+S saves an existing file in place or asks for a name in Documents.
+Theropoda wraps English and Persian using the rendered line width. Ctrl+S saves an existing file in place or asks for a name in Documents. Closing a modified buffer offers Save, Discard and Cancel.
+
+| Coding task | Shortcut |
+| --- | --- |
+| Duplicate a selection or the current line | Ctrl+D |
+| Toggle comments on nonblank lines | Ctrl+/ |
+| Insert four spaces or indent selected lines | Tab |
+| Indent or outdent whole lines | Ctrl+] or Ctrl+[ |
+| Outdent | Shift+Tab |
+| Undo or redo within the last 16 edits | Ctrl+Z or Ctrl+Y |
+
+Enter copies indentation and adds a level after `{` or `:`. Comments use `--` for Lua and SQL, `#` for Python, shell, Ruby, YAML, TOML and Makefile, and `//` otherwise. Basic highlighting recognizes common keywords, numbers, quoted text and comments on ASCII rows. Multilingual rows retain their shaping in a single color.
+
+F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. The driver supports one Ethernet adapter.
+
+The launcher, shelf and popups blend the desktop beneath them at full resolution. Enable Reduce transparency in Settings → Accessibility for opaque panels.
 
 When closing a modified document, choose Save to enter or confirm the file name, then press Save or Enter. Keeping the existing name updates the original. A new name creates a file in Documents. Discard closes immediately without writing. Cancel or Escape keeps the document open.
 

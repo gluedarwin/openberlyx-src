@@ -1,5 +1,5 @@
-#include "desktop/apps.h"
 #include "abi/abi.h"
+#include "desktop/apps.h"
 #include "desktop/compositor.h"
 
 // Modern PCI virtio-input. Queue 0 only, writable event buffers. Consume
@@ -362,24 +362,28 @@ void desktop_keycode(int code, bool down) {
             case 30:
                 act = EDIT_ALL;
                 break;
-            case 48:
-                act = EDIT_BOLD;
+            case 44:
+                act = selecting ? EDIT_REDO : EDIT_UNDO;
                 break;
-            case 23:
-                act = EDIT_ITALIC;
+            case 21:
+                act = EDIT_REDO;
                 break;
-            case 22:
-                act = EDIT_UNDER;
+            case 53:
+                act = EDIT_COMMENT;
                 break;
-            case 50:
-                act = EDIT_MONO;
+            case 32:
+                act = EDIT_DUPLICATE;
                 break;
-            case 45:
-                if (selecting)
-                    act = EDIT_STRIKE;
+            case 26:
+                act = EDIT_OUTDENT;
+                break;
+            case 27:
+                act = EDIT_INDENT;
                 break;
             }
         }
+        if (c == 15 && !alt)
+            act = selecting ? EDIT_OUTDENT : EDIT_TAB;
         if (c == 71)
             act = EDIT_HOME;
         if (c == 79)

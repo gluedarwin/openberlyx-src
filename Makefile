@@ -53,7 +53,7 @@ $(B)/mbr.bin: boot/disk.asm | $(B)
 $(B)/wall.raw: desktop/assets/wall.svg | $(B)
 	rsvg-convert -w 1920 -h 1080 $< -o $(B)/wall.png
 	$(MAGICK) $(B)/wall.png -depth 8 BGRA:$@
-$(B)/icons.raw: tools/icons.py desktop/symbols.def $(wildcard desktop/assets/material/*.svg desktop/assets/*.png) | $(B)
+$(B)/icons.raw: tools/icons.py desktop/symbols.def $(wildcard desktop/assets/material/*.svg desktop/assets/apps/*.svg desktop/assets/*.png) | $(B)
 	python3 $< $@
 $(B)/font.h: tools/font.py $(wildcard desktop/assets/fonts/*.ttf) | $(B)
 	python3 $< > $@

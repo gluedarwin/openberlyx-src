@@ -78,10 +78,10 @@ static Color mix(Color a, Color b, int amount) {
 }
 void clear_screen(void) {
     lv_surface(buf, width, height);
-    static const Color tones[] = {0x2665dc, 0x7450cd, 0x008477, 0xbf436b};
+    static const Color tones[] = {0x4c68ff, 0x7450cd, 0x008477, 0xbf436b};
     accent = tones[prefs.accent];
-    bg = prefs.dark ? 0x202124 : 0xffffff;
-    side = prefs.dark ? 0x292a2d : 0xf2f5fb;
+    bg = prefs.dark ? 0x202020 : 0xffffff;
+    side = prefs.dark ? 0x2d2d2d : 0xf2f5fb;
     ink = prefs.dark ? 0xe8eaed : 0x202c44;
     muted = prefs.dark ? 0xbdc1c6 : 0x586783;
     stroke = prefs.dark ? 0x3c4043 : 0xe1e7f2;
@@ -462,93 +462,14 @@ void shadow(int x, int y, int w, int h) {
         glass(x + w + i, y - i, 1, h + 2 * i, 0, 0x040914, a);
     }
 }
-// Separate, bounded backdrop caches for the shelf and popup. A sample-keyed
-// tile changes only when a sample used by its filter kernel changes.
-enum { TILE = 8, COLS = 244, SAMPLES = COLS * 140 };
-typedef struct {
-    int x, y, w, h, step;
-    Color source[SAMPLES], result[SAMPLES];
-} Blur;
-static Blur materials[2];
-static Color tmp_blur[SAMPLES];
-static bool invalid[18][31];
+// Composite the actual pixel under each point, including during animation.
+// No low-resolution sampling, block expansion or stale backdrop cache.
 void frost(int x, int y, int w, int h, int radius, Color color, int opacity) {
-    if (w < 1 || h < 1 || w > 1920 || h > 1080)
+    if (w <= 0 || h <= 0)
         return;
-    if (desktop_flags & (OPAQUE | CONTRAST)) {
-        roundbox(x, y, w, h, radius, color);
-        return;
-    }
-    int step = effects_low() ? 16 : 8;
-    int cols = (w + step - 1) / step + 1, rows = (h + step - 1) / step + 1;
-    Blur *b = &materials[!!radius];
-    bool reset = b->x != x || b->y != y || b->w != w || b->h != h || b->step != step;
-    b->x = x;
-    b->y = y;
-    b->w = w;
-    b->h = h;
-    b->step = step;
-    memset(invalid, 0, sizeof invalid);
-    bool changed = false;
-    for (int j = 0; j < rows; j++)
-        for (int i = 0; i < cols; i++) {
-            int k = j * COLS + i;
-            Color v =
-                buf[CLAMP(y + j * step, 0, height - 1) * width + CLAMP(x + i * step, 0, width - 1)];
-            if (!reset && b->source[k] == v)
-                continue;
-            b->source[k] = v;
-            changed = true;
-            for (int t = MAX(j - 2, 0) / TILE; t <= (j + 2) / TILE; t++)
-                for (int s = MAX(i - 2, 0) / TILE; s <= (i + 2) / TILE; s++)
-                    invalid[t][s] = true;
-        }
-    if (changed) {
-        blur_misses++;
-        // Separable tent kernel. Include the vertical halo of dirty tiles.
-        for (int j = 0; j < rows; j++)
-            for (int i = 0; i < cols; i++) {
-                if (!invalid[j / TILE][i / TILE] && !invalid[MAX(0, j - 2) / TILE][i / TILE] &&
-                    !invalid[(j + 2) / TILE][i / TILE])
-                    continue;
-                Color *p = b->source + j * COLS + i;
-                tmp_blur[j * COLS + i] = blend_linear(
-                    *p, blend_linear(p[-MIN(i, 2)], p[MIN(cols - i - 1, 2)], 128), 128);
-            }
-        for (int j = 0; j < rows; j++)
-            for (int i = 0; i < cols; i++) {
-                if (!invalid[j / TILE][i / TILE])
-                    continue;
-                Color *p = tmp_blur + j * COLS + i;
-                b->result[j * COLS + i] = blend_linear(
-                    *p, blend_linear(p[-MIN(j, 2) * COLS], p[MIN(rows - 1 - j, 2) * COLS], 128),
-                    128);
-            }
-    } else
-        blur_hits++;
-    // Tint the filtered grid before upsampling. On the low tier, use flat
-    // spans rather than reconstructing the backdrop for each pixel.
-    for (int j = 0; j < rows; j++)
-        for (int i = 0; i < cols; i++)
-            tmp_blur[j * COLS + i] = blend_linear(b->result[j * COLS + i], color, opacity);
-    for (int j = 0; j < h; j++) {
-        if (y + j < 0 || y + j >= height)
-            continue;
-        int dy = MAX(0, radius - MIN(j + 1, h - j)), dx = 0;
-        while (dx < radius && (radius - dx) * (radius - dx) + dy * dy > radius * radius)
-            dx++;
-        Color *row = tmp_blur + (j / step) * COLS;
-        int end = MIN(w - dx, width - x);
-        for (int i = MAX(dx, -x); i < end; i++) {
-            Color *p = row + i / step;
-            Color c = *p;
-            if (step == 8) {
-                Color a = mix(*p, p[1], (i % 8) * 32), b = mix(p[COLS], p[COLS + 1], (i % 8) * 32);
-                c = mix(a, b, (j % 8) * 32);
-            }
-            buf[(y + j) * width + x + i] = c;
-        }
-    }
+    if (desktop_flags & (OPAQUE | CONTRAST))
+        opacity = 255;
+    glass(x, y, w, h, radius, color, opacity);
 }
 void symbol(int id, int x, int y, int size, Color color) {
     if (id < 0 || id >= SYMBOL_COUNT || size <= 0)

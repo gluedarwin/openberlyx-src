@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="snout"><stop stop-color="#aaa"/><stop offset="1" stop-color="#999"/></linearGradient>
+<linearGradient id="neck" x2="0" y2="1"><stop stop-color="#303030"/><stop offset="1" stop-color="#525252"/></linearGradient>
+<clipPath id="outline"><path d="M1 52Q-1 41 6 37Q19 29 30 26L50 15Q60 10 74 9L72 12Q82 12 89 18L86 17Q99 24 99 39V79Q99 88 90 90Q84 92 79 86Q69 74 64 64L33 60L14 61Q5 61 3 55Q19 54 32 50Q14 53 1 52Z"/></clipPath>
+</defs>
+<g clip-path="url(#outline)">
+<rect width="100" height="100" fill="#e5e5dc"/>
+<path d="M38 16L73 12L64 40Z" fill="#a09f9d"/>
+<path d="M20 28L50 13L64 40L41 45L28 39Z" fill="#5b5b5b"/>
+<path d="M0 30L30 25L41 45Q20 55 0 54Z" fill="url(#snout)"/>
+<path d="M0 55Q25 53 41 45L64 40L57 64L0 65Z" fill="#bebebe"/>
+<path d="M64 40H100V92H57L57 63Z" fill="url(#neck)"/>
+<path d="M57 63Q84 64 98 92L100 40H64Z" fill="#303030"/>
+</g></svg>

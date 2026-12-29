@@ -26,9 +26,9 @@ def drag(vm, x, y, dx, dy, steps):
     time.sleep(.5)
 
 def stats(vm):
-    before=vm.log().count('Blur hits')
+    before=vm.log().count('Full-resolution alpha')
     vm.type('compositor')
-    vm.wait(lambda:vm.log().count('Blur hits')>before)
+    vm.wait(lambda:vm.log().count('Full-resolution alpha')>before)
     report=vm.log().rsplit('$ compositor',1)[-1]
     print(report,flush=True)
     return report

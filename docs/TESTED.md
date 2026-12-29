@@ -1,5 +1,12 @@
 # Release verification
 
+## Theropoda and Network Manager
+
+- QEMU x86-64, 1920 × 1080. The desktop and editor-close tests covered Save, Discard, Cancel, Persian input, selections, deletion, comment toggling, duplication, indentation, undo and redo. A terminal test launched `theropoda`, inserted spaces with Tab on an empty line, saved a Python file and checked its commented bytes.
+- tests/network_manager.py obtained a lease on QEMU user networking, requested renewal, disconnected and reconnected. The address disappeared from the panel and returned with the lease.
+- tests/compositor.py checked drag, resize, frame reuse, accessibility and mirrored 60/120 Hz displays. These checks do not measure physical display latency.
+- Installed from the hybrid ISO to a temporary disk, compared the installed kernel with kernel.bin, added the EFI partition and booted the installed disk. Installed jq through fix and evaluated 12 + 25.
+
 ## GCC and pkgsrc release
 
 - In QEMU, tests/toolchain.py compiled and ran C with GCC and C++20 with G++ using iostream and vector. F4 Store search installed PNGCheck and its zlib dependency. Removal of zlib was refused while it was in use. The C++ executable, PNGCheck and the package receipts survived installation and reboot. Removing the dependent and its library then succeeded.
@@ -25,7 +32,7 @@ The BIOS suite and both OVMF boots passed after switching the IDE wait to an ela
 
 The separate host tool was tested with a local HTTP fixture, signed repositories and caches, real compilation and a NetBSD pkgsrc export of misc/figlet 2.2.5. The public package export required explicit unsigned mode. See fix/README.md for the scope of these tests.
 
-## Text Editor update
+## Earlier Text Editor checks (before Theropoda)
 
 Tested the BIOS build with tests/editor_close.py and tests/desktop.py in QEMU. Verified Save and Discard, Ctrl+S, a prefilled filename, Cancel and Escape, empty and duplicate filename rejection, and a clean close. Opened a copy of the preinstalled disk, saved a draft, discarded subsequent edits and rebooted. Reading the file in Terminal returned only the saved version. Verified the installed kernel and EFI partition round trip.
 
@@ -57,7 +64,7 @@ See FEATURES.md for supported operations and hardware limits. BUILDING.md descri
 
 ## Desktop and peripheral checks
 
-- In tests/desktop.py, saved and reopened English and Persian input, checked selection, forward deletion and five Markdown commands, installed and launched the three new apps, read a saved task and verified that the Store wheel returned to the same page.
+- Before the coding toolbar replaced Markdown controls, tests/desktop.py saved and reopened English and Persian input, checked selection, forward deletion and five Markdown commands, installed and launched the three new apps, read a saved task and verified that the Store wheel returned to the same page.
 - In tests/reader.py, used a temporary local TLS server to check a redirect, a 72-line page, a link and scrolling. This test does not establish compatibility with arbitrary websites.
 - In tests/usb.py, exercised QEMU OHCI keyboard input, relative mouse motion, USB device enumeration, AC’97 output captured as varying PCM samples and byte-for-byte file transfers on disposable FAT16, FAT32, exFAT and ext4 images. Verified the ext4 volume with e2fsck. Checked an MBR partition with partprobe and lsblk. On XFS, tested a same-length replacement and readback of an existing file on a clean, non-reflink v5 image.
 

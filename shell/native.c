@@ -270,7 +270,7 @@ static void execute(char *input) {
         say("commands 1 / 2 / 3    sh    berlyx-utils FILE [args]    gui FILE.lua");
         say("su    dosu COMMAND    ls /bin    ls /usr/bin");
         say("web host/path    dns host    screenshot    beep");
-        say("ls  pwd  cd  mkdir  touch  cat  echo  cp  mv  rm  edit  clear  history");
+        say("ls  pwd  cd  mkdir  touch  cat  echo  cp  mv  rm  edit  theropoda  clear  history");
         say("fetch  date  time  df  free  obtop  taskmng  net  lang en|fa  ports  settings  files");
         say("fix list   fix install PORT   python3   cc   make");
         say("store  install  reboot  poweroff     F2 Terminal     Ctrl+S Save");
@@ -303,7 +303,7 @@ static void execute(char *input) {
         ports(a, b);
     else if (eq(cmd, "files"))
         open_app(FILES);
-    else if (eq(cmd, "edit")) {
+    else if (eq(cmd, "edit") || eq(cmd, "theropoda")) {
         if (!*a)
             edit_file(-1);
         else {

@@ -4,7 +4,7 @@
 #include "desktop/compositor.h"
 #include "transfer.inc"
 
-unsigned scene_rasters, scene_reuses, scene_culls, blur_hits, blur_misses;
+unsigned scene_rasters, scene_reuses, scene_culls;
 static struct Layer {
     Rect bounds;
     int w, h;
@@ -558,6 +558,6 @@ void display_stats(void (*emit)(const char *)) {
     emit(fmt("Render %d us  motion p99 %d us (%d samples)  UI peak %d KiB", h->render,
              n ? sorted[(99 * n - 1) / 100] : 0, n, widget_peak()));
     emit(fmt("Last drag sample to submit %d us", last_drag_us));
-    emit(fmt("Blur hits %d  passes %d  low effects %d  scanout %d kpx", blur_hits, blur_misses,
+    emit(fmt("Full-resolution alpha  low effects %d  scanout %d kpx",
              effects_low(), (int)(pixels / 1000)));
 }

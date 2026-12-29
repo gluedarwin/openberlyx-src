@@ -209,7 +209,7 @@ def main():
             vm.type("cd test")
             vm.type("pwd")
             vm.expect("/Home/test")
-            vm.click(636,152)
+            vm.click(604,183)
             vm.expect("Terminal tab 2 of 2")
             vm.type("cd /")
             vm.key("ctrl","t")

@@ -11,6 +11,7 @@ static const char *save_error;
 static const char *document_name(void) {
     return edit_id < 0 ? tr("Untitled", "بی‌نام") : nodes[edit_id].name;
 }
+#include "theropoda/edit.h"
 static const char *place(int i) {
     if (i == HOME)
         return tr("Home", "خانه");
@@ -33,6 +34,7 @@ static void prompt(int action) {
         copy(name, nodes[edit_id].name);
 }
 static void load_document(int id) {
+    head = count = redone = 0;
     edit_id = id;
     copy(content, id < 0 ? "" : files[id]);
     anchor = position = strlen(content);
@@ -543,35 +545,6 @@ void editor_pointer(int x, int y, bool start) {
         anchor = position;
     follow = dirty = true;
 }
-static void format(int mode) {
-    static const char *left[] = {"**", "*", "`", "<u>", "~~"};
-    static const char *right[] = {"**", "*", "`", "</u>", "~~"};
-    const char *l = left[mode], *r = right[mode];
-    int a = MIN(anchor, position), b = MAX(anchor, position), m = strlen(l), n = strlen(r),
-        len = strlen(content);
-    if (a == b) {
-        notice(tr("Select text first", "ابتدا متن را انتخاب کنید"));
-        return;
-    }
-    if (a >= m && !memcmp(content + a - m, l, m) && !strncmp(content + b, r, n)) {
-        memmove(content + a - m, content + a, b - a);
-        memmove(content + b - m, content + b + n, len - b - n + 1);
-        anchor = a - m;
-        position = b - m;
-    } else {
-        if (len + m + n >= SIZE) {
-            notice("Document full");
-            return;
-        }
-        memmove(content + b + m + n, content + b, len - b + 1);
-        memmove(content + a + m, content + a, b - a);
-        memcpy(content + a, l, m);
-        memcpy(content + b + m, r, n);
-        anchor = a + m;
-        position = b + m;
-    }
-    modified = reflow = follow = dirty = true;
-}
 void editor_key(int act, const char *s) {
     scroll_reset(EDITOR);
     if (act == SAVE) {
@@ -584,8 +557,12 @@ void editor_key(int act, const char *s) {
         position = strlen(content);
         return;
     }
-    if (act >= EDIT_BOLD && act <= EDIT_STRIKE) {
-        format(act - EDIT_BOLD);
+    if (act == EDIT_TAB) {
+        act = position == anchor ? 0 : EDIT_INDENT;
+        s = "    ";
+    }
+    if (act >= EDIT_UNDO && act <= EDIT_OUTDENT) {
+        code_action(act);
         return;
     }
     if (act == ESC) {
@@ -616,6 +593,27 @@ void editor_key(int act, const char *s) {
     }
     if (!*s && act != ENTER && act != BACK && act != DEL)
         return;
+    // Replace a selection atomically, including auto-indentation.
+    if (act == ENTER) {
+        int start = line_start(a), n = MIN(a, first_code(content, start)) - start;
+        int more = a > start && (content[a - 1] == '{' || content[a - 1] == ':') ? 4 : 0;
+        if (n + more + 2 > SIZE) {
+            notice("Document full");
+            return;
+        }
+        work[0] = '\n';
+        memcpy(work + 1, content + start, n);
+        memset(work + 1 + n, ' ', more);
+        work[1 + n + more] = 0;
+        s = work;
+    }
+    if (strlen(content) - (b - a) + strlen(s) >= SIZE) {
+        notice("Document full");
+        return;
+    }
+    if (a == b && ((act == BACK && !a) || (act == DEL && !content[a])))
+        return;
+    record_edit();
     if (a != b) {
         memmove(content + a, content + b, strlen(content + b) + 1);
         anchor = position = a;
@@ -623,19 +621,69 @@ void editor_key(int act, const char *s) {
         if (act == BACK || act == DEL)
             return;
     }
-    if (text_input(content, &position, SIZE, act, act == ENTER ? "\n" : s))
+    if (text_input(content, &position, SIZE, act, s))
         modified = reflow = true;
     anchor = position;
 }
+// Keep shaped multilingual runs intact. ASCII source can be colored token by token.
+static bool word_char(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+}
+static void source_line(int x, int y, char *s) {
+    static const char *keys[] = {
+        "if",   "else", "for",   "while",  "return", "break", "continue", "int",   "char", "static",
+        "void", "bool", "const", "struct", "def",    "class", "function", "local", "end",  "import",
+        "from", "let",  "var",   "fn",     "pub",    "true",  "false",    "null",  "None"};
+    for (char *p = s; *p; p++)
+        if ((unsigned char)*p >= 128) {
+            label(x, y, BODY, ink, s);
+            return;
+        }
+    const char *token = comment_token();
+    for (char *p = s; *p;) {
+        char *start = p;
+        Color c = ink;
+        if (!strncmp(p, token, strlen(token))) {
+            label(x, y, BODY, prefs.dark ? 0x99ba94 : 0x38643a, p);
+            return;
+        }
+        if (*p == '"' || *p == 39) {
+            char q = *p++;
+            while (*p && *p != q) {
+                if (*p == 92 && p[1])
+                    p++;
+                p++;
+            }
+            if (*p)
+                p++;
+            c = prefs.dark ? 0xffbc84 : 0x993d08;
+        } else if (word_char(*p)) {
+            while (word_char(*p))
+                p++;
+            if (*start >= '0' && *start <= '9')
+                c = prefs.dark ? 0x84dad0 : 0x006c62;
+            else
+                for (int k = 0; k < LEN(keys); k++)
+                    if ((int)strlen(keys[k]) == p - start && !strncmp(keys[k], start, p - start)) {
+                        c = prefs.dark ? 0xa7bcff : accent;
+                        break;
+                    }
+        } else
+            p++;
+        char save = *p;
+        *p = 0;
+        x += label(x, y, BODY, c, start);
+        *p = save;
+    }
+}
 void editor_draw(int x, int y, int w, int h) {
-    cut(x + 22, y + 39, w - 637, BODY, ink, fmt("%s%s", document_name(), modified ? "  •" : ""));
-
-    for (int j = 0; j < 5; j++) {
-        int dx = x + w - 594 + j * 55;
-        if (over(dx, y + 13, 49, 39))
-            roundbox(dx, y + 13, 49, 39, 19, side);
-        hit(dx, y + 13, 49, 39, EDIT_BOLD + j);
-        symbol(SYMBOL_FORMAT_BOLD + j, dx + 12, y + 20, 24, ink);
+    cut(x + 22, y + 39, w - 788, BODY, ink, fmt("%s%s", document_name(), modified ? "  •" : ""));
+    const char *tools[] = {"Undo", "Redo", "Comment", "Duplicate", ">>", "<<"};
+    int sizes[] = {71, 71, 114, 110, 43, 43};
+    int dx = x + w - 778;
+    for (int i = 0; i < LEN(tools); i++) {
+        button(dx, y + 14, sizes[i], tools[i], EDIT_UNDO + i, false);
+        dx += sizes[i] + 4;
     }
     button(x + w - 298, y + 14, 105, tr("New", "جدید"), EDIT_NEW, false);
     button(x + w - 180, y + 14, 153, tr("Save  Ctrl+S", "ذخیره"), EDIT_SAVE, true);
@@ -665,8 +713,8 @@ void editor_draw(int x, int y, int w, int h) {
         center(x + 32, base, NORMAL, current == i ? accent : muted, fmt("%d", i + 1));
         char old = content[b];
         content[b] = 0;
-        label(start + (rtl(a, b) ? wrap_width - string_width(BODY, content + a) : 0), base, BODY,
-              ink, content + a);
+        source_line(start + (rtl(a, b) ? wrap_width - string_width(BODY, content + a) : 0), base,
+                    content + a);
         content[b] = old;
         if (i == current)
             box(start + xof(i, position), base - 18, 2, 23, accent);
@@ -678,6 +726,15 @@ void editor_draw(int x, int y, int w, int h) {
                  muted);
     }
     label(x + 20, y + h - 13, NORMAL, muted,
-          fmt("Markdown    /    UTF-8    %d B", (int)strlen(content)));
-    label(x + w - 185, y + h - 13, NORMAL, muted, fmt("Line %d   /   %d", current + 1, nrows));
+          fmt("UTF-8    •    %d B     •    4 spaces     •    %s  Ctrl+/     •    Duplicate  Ctrl+D",
+              (int)strlen(content), comment_token()));
+    int line = 1, col = 1;
+    for (int k = 0; k < position; k = after(k)) {
+        if (content[k] == '\n') {
+            line++;
+            col = 1;
+        } else
+            col++;
+    }
+    label(x + w - 185, y + h - 13, NORMAL, muted, fmt("Ln %d    Col %d", line, col));
 }

@@ -46,5 +46,5 @@ bool keyboard_visible(void);
 int menu_shift(void);
 void widgets_save(int first);
 void widgets_restore(int first, int id, int x, int y, int w, int h, int sw, int sh);
-extern unsigned scene_rasters, scene_reuses, scene_culls, blur_hits, blur_misses;
+extern unsigned scene_rasters, scene_reuses, scene_culls;
 #endif

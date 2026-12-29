@@ -34,7 +34,7 @@ static void settings(int x, int y, int w, int h) {
     for (int i = 0; i < LEN(sections); i++) {
         int row = y + 100 + 56 * i;
         ui_select(x + 14, row, 210, 46, SET_TAB + i, tab == i);
-        label(x + 34, row + 29, tab == i ? BOLD : NORMAL, ink, sections[i]);
+        label(x + 34, row + 29, tab == i ? BOLD : NORMAL, tab == i ? WHITE : ink, sections[i]);
     }
     x += 282;
     w -= 326;
@@ -146,7 +146,7 @@ void panel_draw(int x, int y, int w, int h) {
     }
     int row = y + 158;
     if (app != POWER)
-        ui_card(l - 20, row - 42, w + 40, app == NETWORK || app == INSTALLER ? 192 : 340, bg);
+        ui_card(l - 20, row - 42, w + 40, app == NETWORK ? 342 : app == INSTALLER ? 192 : 340, bg);
     if (app == FETCH) {
         info(l, row, w, tr("Kernel", "هسته"),
              fmt("OpenBerlyx   •   64-bit   •   Virtualization   %s", virtualization()));
@@ -159,12 +159,23 @@ void panel_draw(int x, int y, int w, int h) {
         info(l, row + 280, w, tr("Input", "ورودی"),
              fmt("PS/2   •   %d VirtIO pointer devices", touch_devices));
     } else if (app == NETWORK) {
-        info(l, row, w, tr("Adapter", "کارت شبکه"), "RTL8139   /   Ethernet   /   DHCP");
+        button(l + w - 405, y + 44, 190,
+               connected ? tr("Renew lease", "تمدید") : tr("Connect", "اتصال"), RECONNECT, true);
+        button(l + w - 195, y + 44, 190, tr("Disconnect", "قطع اتصال"), DISCONNECT, false);
+        info(l, row, w, tr("Service", "سرویس"),
+             fmt("Ethernet    /    DHCP    /    %s", network_service()));
         info(l, row + 56, w, "IPv4", *address ? address : "-");
-        info(l, row + 112, w, tr("Gateway", "دروازه"), *router ? router : "-");
-        info(l, row + 168, w, "DNS", *dns ? dns : "-");
-        button(l, row + 231, 220, tr("Connect / Renew", "اتصال"), RECONNECT, true);
-        button(l + 240, row + 231, 184, tr("Disconnect", "قطع اتصال"), DISCONNECT, false);
+        info(l, row + 112, w, tr("Gateway", "دروازه"),
+             connected && eq(router, "0.0.0.0") ? tr("Not supplied", "اعلام نشده")
+             : *router                          ? router
+                                                : "-");
+        info(l, row + 168, w, "DNS",
+             connected && eq(dns, "0.0.0.0") ? tr("Not supplied", "اعلام نشده")
+             : *dns                          ? dns
+                                             : "-");
+        info(l, row + 224, w, tr("Subnet mask", "ماسک شبکه"), network_mask());
+        info(l, row + 280, w, "RTL8139   /   MAC", network_mac());
+        label(l, row + 344, NORMAL, muted, fmt("Packets    /    RX  %d      TX  %d", rx, tx));
     } else if (app == INSTALLER) {
         info(l, row, w, tr("Destination", "مقصد"), "OPENBERLYX-VM   /   QEMU IDE 0");
         info(l, row + 56, w, tr("System", "سیستم"),

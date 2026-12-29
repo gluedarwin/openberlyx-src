@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<linearGradient id="back" x2="0" y2="1"><stop stop-color="#fa7720"/><stop offset="1" stop-color="#e74b09"/></linearGradient>
+<linearGradient id="front" x2="0" y2="1"><stop stop-color="#fc9945"/><stop offset="1" stop-color="#ed5a0d"/></linearGradient>
+<clipPath id="card"><path d="M2 27H90Q98 27 98 35L94 87Q94 92 89 92H9Q4 92 4 87Z"/></clipPath></defs>
+<rect x="16" y="20" width="78" height="60" rx="7" fill="#ffe7b8"/>
+<path d="M3 41V16Q3 8 10 8H34Q38 8 41 12L51 27V41Z" fill="url(#back)"/>
+<g clip-path="url(#card)"><rect width="100" height="100" fill="url(#front)"/>
+<path d="M2 27L53 59L90 34L98 34V94H2Z" fill="#e24a03" opacity=".36"/>
+<path d="M4 92L53 59L94 92Z" fill="#db4100" opacity=".48"/>
+<path d="M2 27H38L4 92Z" fill="#ffba7a" opacity=".24"/>
+</g></svg>
