@@ -92,6 +92,7 @@ static int bulk(Device *d, bool in, void *buf, int n) {
     *toggle ^= ((got + d->packet - 1) / d->packet) & 1;
     return got;
 }
+#include "usbnet.h"
 static int scsi(int op, u32 lba, int count, void *buf, int n) {
     static u32 tag;
     u8 cmd[31] = {0x55, 0x53, 0x42, 0x43}, reply[13];
@@ -182,6 +183,16 @@ static void enumerate(int port) {
         return;
     memcpy(&d->vid, desc + 8, 2);
     memcpy(&d->pid, desc + 10, 2);
+    int configs = MIN(8, desc[17]);
+    for (int index = 0; index < configs; index++) {
+        if (request(d, 128, 6, 512 + index, 0, desc, 9) != 9)
+            continue;
+        int length = desc[2] + 256 * desc[3];
+        if (length >= 9 && length <= 512 &&
+            request(d, 128, 6, 512 + index, 0, desc, length) == length &&
+            tether_config(d, desc, length))
+            return;
+    }
     if (request(d, 128, 6, 512, 0, desc, 9) != 9)
         return;
     int n = desc[2] + 256 * desc[3];
@@ -247,9 +258,10 @@ void usb_init(void) {
     for (int i = 0; i < ports; i++)
         if (hc[21 + i] & 1)
             enumerate(i);
-    if (inputs_count) {
+    if (inputs_count || uplink) {
+        receive_ed.next = inputs_count ? DMA(&hid[0].ed) : 0;
         for (int i = 0; i < 32; i++)
-            hcca[i] = DMA(&hid[0].ed);
+            hcca[i] = uplink ? DMA(&receive_ed) : DMA(&hid[0].ed);
         barrier();
         hc[1] |= 4;
     }

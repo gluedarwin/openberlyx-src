@@ -27,3 +27,9 @@ The product archive includes license notices. Its matching source archive is pro
 - GCC 15.2.0, G++, libgcc and libstdc++ are supplied under their upstream licenses, including GPLv3 and the GCC Runtime Library Exception where applicable. The matching source archive includes GCC, GMP, MPC, MPFR and ISL source and Alpine packaging files under SDK-source. Package signatures and checksums are retained in vendor/gcc.
 - libbz2 and liblzma enable additional Python archive formats. The native OB block decoder consumes data compressed on the build machine with liblz4.
 - The offline NetBSD source tree includes Lzip 1.26, Pigz 2.8, PNGCheck 4.0.1 and pkgsrc devel/zlib 1.3.1. Their source files retain their licenses. The searchable paths and comments are extracted from the NetBSD amd64 10.1 pkg_summary.gz with tools/catalog.py.
+
+## Bixie
+
+The app icon is a vector recreation of the supplied dotted orb. The offline helper runs separately from the kernel. Model weights and speech data download separately. See [Bixie](BIXIE.md) for upstream model links and local names. tools/bixie/catalog.json pins revisions and the SHA-256 of each file. Vosk's small English US model 0.15 is listed under Apache 2.0 at https://alphacephei.com/vosk/models. llama-cpp-python and llama.cpp use the MIT license. NumPy uses the BSD license. The tokenizer and Vosk API retain their Apache 2.0 licenses. The speaker uses the system eSpeak executable when available.
+
+The OHCI USB network path implements RNDIS and legacy Apple USB Ethernet wire formats. Protocol references include the Microsoft Remote NDIS specification, QEMU's usb-net device and the ipheth driver interface definitions.

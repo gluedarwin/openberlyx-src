@@ -159,11 +159,15 @@ void panel_draw(int x, int y, int w, int h) {
         info(l, row + 280, w, tr("Input", "ورودی"),
              fmt("PS/2   •   %d VirtIO pointer devices", touch_devices));
     } else if (app == NETWORK) {
+        wifi_draw(l, y, w);
+        if (wifi_visible())
+            return;
         button(l + w - 405, y + 44, 190,
                connected ? tr("Renew lease", "تمدید") : tr("Connect", "اتصال"), RECONNECT, true);
         button(l + w - 195, y + 44, 190, tr("Disconnect", "قطع اتصال"), DISCONNECT, false);
         info(l, row, w, tr("Service", "سرویس"),
-             fmt("Ethernet    /    DHCP    /    %s", network_service()));
+             fmt("%s    /    DHCP    /    %s", usb_network(NULL) ? usb_network(NULL) : "Ethernet",
+                 network_service()));
         info(l, row + 56, w, "IPv4", *address ? address : "-");
         info(l, row + 112, w, tr("Gateway", "دروازه"),
              connected && eq(router, "0.0.0.0") ? tr("Not supplied", "اعلام نشده")
@@ -174,7 +178,8 @@ void panel_draw(int x, int y, int w, int h) {
              : *dns                          ? dns
                                              : "-");
         info(l, row + 224, w, tr("Subnet mask", "ماسک شبکه"), network_mask());
-        info(l, row + 280, w, "RTL8139   /   MAC", network_mac());
+        info(l, row + 280, w, usb_network(NULL) ? "USB   /   MAC" : "RTL8139   /   MAC",
+             network_mac());
         label(l, row + 344, NORMAL, muted, fmt("Packets    /    RX  %d      TX  %d", rx, tx));
     } else if (app == INSTALLER) {
         info(l, row, w, tr("Destination", "مقصد"), "OPENBERLYX-VM   /   QEMU IDE 0");

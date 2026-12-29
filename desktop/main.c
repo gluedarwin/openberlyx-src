@@ -693,6 +693,10 @@ void pointer(int x, int y, bool down) {
     cursor();
 }
 void wheel(int amount) {
+    if (overlay == BIXIE) {
+        bixie_scroll(amount);
+        return;
+    }
     if (setup || overlay || modal)
         return;
     int window;
@@ -728,6 +732,10 @@ void shortcut(int code) {
     if (setup || modal)
         return;
     dirty = true;
+    if (code == 48) {
+        ui_action(BIXIE);
+        return;
+    }
     if (code == 15) {
         if (previous_app && previous_app != app && (running & (1u << previous_app)))
             open_app(previous_app);
@@ -838,6 +846,7 @@ void desktop_start(void) {
     network_init();
     web_init();
     ui_start();
+    bixie_init();
     idle_init();
     abi_init();
     redraw();
@@ -852,6 +861,7 @@ void desktop_start(void) {
         page_poll();
         if (ticks != last) {
             network_poll();
+            bixie_poll();
             tone_poll();
             if (notify_until && ticks >= notify_until) {
                 notify_until = 0;

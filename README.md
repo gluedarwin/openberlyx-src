@@ -28,6 +28,12 @@ Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a sin
 
 For the first boot, finish setup with Enter three times. Click the circle at the far left or press Super. Super+Space also opens the launcher. Use Alt+Tab to switch between windows. Search for an application or text file, use arrows to select it and press Enter. Click the date to open the calendar. Click the clock for quick settings. Press F12 for overview, F2 for Terminal, F4 for the local Store or F5 for Settings. Both Alt+Shift and Shift+Alt change the keyboard layout.
 
+## Bixie
+
+Press **Super+B**, click the dotted orb, or type `bixie` in Terminal. Try `open files`, `network status` or `list documents`. Native desktop controls are available immediately.
+
+For local AI on a Linux QEMU host, run `sh bixie/setup.sh` once from the product folder, then `OB_VOICE=1 sh run.sh --bixie`. Choose **Bixie 360M → Download** inside the popup. The host stores and runs the selected model. Voice is optional. See [Bixie setup and networking](docs/BIXIE.md) for prerequisites, model sizes, Wi-Fi and USB tethering support.
+
 ## Window manager
 
 Drag a window by its title bar. Drag the bottom-right corner to resize it. Move the pointer to the top edge to maximize or to a side edge to preview a split. Release to apply it. Use F12 for an overview with live previews. F5 → Accessibility offers Reduce motion, Reduce transparency and Increase contrast. In the browser, editor and terminal, swipe vertically on a VirtIO touchscreen or use the wheel.
@@ -134,7 +140,7 @@ Theropoda wraps English and Persian using the rendered line width. Ctrl+S saves 
 
 Enter copies indentation and adds a level after `{` or `:`. Comments use `--` for Lua and SQL, `#` for Python, shell, Ruby, YAML, TOML and Makefile, and `//` otherwise. Basic highlighting recognizes common keywords, numbers, quoted text and comments on ASCII rows. Multilingual rows retain their shaping in a single color.
 
-F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. The driver supports one Ethernet adapter.
+F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. A detected USB tether takes priority over RTL8139. The Wi-Fi control uses an opt-in host NetworkManager connection.
 
 The launcher, shelf and popups blend the desktop beneath them at full resolution. Enable Reduce transparency in Settings → Accessibility for opaque panels.
 

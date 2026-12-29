@@ -37,13 +37,14 @@ symbols=[
     ("grid_view","efa343","ce4b25"),
     ("insert_drive_file","ae80ef","5332ab"),
 ]
+symbols.append(("bixie","",""))
 data=bytearray()
-art = {1: "files", 3: "theropoda", 6: "network", 13: "browser"}
+art = {1: "files", 3: "theropoda", 6: "network", 13: "browser", 29: "bixie"}
 for index,(name,top,bottom) in enumerate(symbols):
     if index in art:
         source = assets/"apps"/(art[index]+".svg")
-        png = subprocess.check_output(["rsvg-convert","-w","80","-h","80",str(source)])
-        tile = Image.open(BytesIO(png)).convert("RGBA")
+        png = subprocess.check_output(["rsvg-convert","-w","320" if index==29 else "80","-h","320" if index==29 else "80",str(source)])
+        tile = Image.open(BytesIO(png)).convert("RGBA").resize((80,80),Image.Resampling.LANCZOS)
         data.extend(tile.tobytes("raw","BGRA"))
         continue
     if name.endswith(".png"):

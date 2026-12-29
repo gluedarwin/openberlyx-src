@@ -411,7 +411,7 @@ void desktop_keycode(int code, bool down) {
         return;
     }
     if (super) {
-        if (c == 57 || c == 1)
+        if (c == 57 || c == 1 || c == 48)
             shortcut(c);
         if (c == 83 && ext && !power_chord) {
             power_chord = true;

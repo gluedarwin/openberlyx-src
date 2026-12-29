@@ -301,6 +301,8 @@ static void execute(char *input) {
         say(keyboard_is_persian() ? "FA" : "EN");
     } else if (eq(cmd, "ports"))
         ports(a, b);
+    else if (eq(cmd, "bixie"))
+        bixie_open();
     else if (eq(cmd, "files"))
         open_app(FILES);
     else if (eq(cmd, "edit") || eq(cmd, "theropoda")) {

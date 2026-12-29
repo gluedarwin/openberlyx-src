@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+ <defs>
+  <linearGradient id="sea" x1=".25" y1="0" x2=".75" y2="1">
+   <stop stop-color="#24fff3"/><stop offset=".52" stop-color="#00c7ff"/><stop offset="1" stop-color="#0755ff"/>
+  </linearGradient>
+  <pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-4)"><circle cx="3.5" cy="3.5" r="3.1" fill="#fff"/></pattern>
+  <mask id="screen"><rect width="320" height="320" fill="url(#dots)"/></mask>
+ </defs>
+ <circle cx="160" cy="160" r="159" fill="#263550"/>
+ <circle cx="160" cy="160" r="159" fill="url(#sea)" mask="url(#screen)"/>
+</svg>

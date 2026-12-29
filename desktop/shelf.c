@@ -139,6 +139,8 @@ static void bubble(int x, int y, int w, int h) {
     hit(x, y, w, h, PICK);
 }
 static int match_app(int i) {
+    if (i == SCRIPT - 1 + LEN(catalog))
+        return contains("Bixie", query) ? BIXIE : 0;
     int j = i - (SCRIPT - 1), aid = i < 10 ? i : i + 2;
     if (j >= 0 && installed(j) < 0)
         return 0;
@@ -148,8 +150,16 @@ static int match_app(int i) {
     return j < 0 ? aid : SHOW_PORT + j;
 }
 static void app_icon(int id, int x, int y, int size) {
+    if (id == BIXIE) {
+        icon(29, x, y, size);
+        return;
+    }
     if (id < SHOW_PORT)
-        icon(id >= OFFICE ? office_icon(id) : id >= TASKS ? 20 + id - TASKS : id >= WEB ? id + 1 : id, x, y, size);
+        icon(id >= OFFICE  ? office_icon(id)
+             : id >= TASKS ? 20 + id - TASKS
+             : id >= WEB   ? id + 1
+                           : id,
+             x, y, size);
     else {
         int j = id - SHOW_PORT;
         if (j < 0 || j >= LEN(catalog))
@@ -158,6 +168,8 @@ static void app_icon(int id, int x, int y, int size) {
     }
 }
 static const char *app_title(int id) {
+    if (id == BIXIE)
+        return "Bixie";
     return id >= SHOW_PORT && id < SHOW_PORT + LEN(catalog) ? catalog[id - SHOW_PORT].title
            : id >= 0 && id <= LAST_GUI                      ? app_name(id)
                                                             : "";
@@ -167,7 +179,7 @@ static void launcher(void) {
     int docs = 0, app_count = 0;
     for (int k = FIRST; k < SLOTS && !docs; k++)
         docs = user_document(k);
-    for (int k = 1; k < SCRIPT - 1 + LEN(catalog); k++)
+    for (int k = 1; k < SCRIPT + LEN(catalog); k++)
         if (match_app(k))
             app_count++;
     int ideal = 254 + 111 * ((app_count + 4) / 5) + (docs ? (collapsed ? 39 : 123) : 0);
@@ -187,7 +199,7 @@ static void launcher(void) {
         hit(x + w - 80, y + 22, 56, 52, CLEAR_QUERY);
     }
     int list[SCRIPT + LEN(catalog)], n = 0;
-    for (int i = 1; i < SCRIPT - 1 + LEN(catalog); i++) {
+    for (int i = 1; i < SCRIPT + LEN(catalog); i++) {
         int id = match_app(i);
         if (id)
             list[n++] = id;
@@ -204,7 +216,7 @@ static void launcher(void) {
         int visible = (h - 116) / 56, from = MAX(0, selected_app - visible + 1);
         for (int k = from; k < MIN(n, from + visible); k++) {
             int a = y + 96 + 56 * (k - from), id = list[k];
-            bool file = id >= FILE_RESULT;
+            bool file = id >= FILE_RESULT && id < FILE_RESULT + SLOTS;
             if (k == selected_app || over(r, a, w - 44, 54))
                 roundbox(r, a, w - 44, 54, 23, k == selected_app ? selected() : tile());
             if (file)
@@ -413,6 +425,12 @@ void shelf(void) {
     roundbox(21, y + 20, 24, 24, 12, ink);
     roundbox(24, y + 23, 18, 18, 9, prefs.dark ? 0x3c4043 : 0xe6edf8);
     hit(3, y + 1, 60, 62, LAUNCH);
+    icon(29, 75, y + 12, 40);
+    if (bixie_listening()) {
+        roundbox(107, y + 10, 13, 13, 7, 0x162638);
+        roundbox(109, y + 12, 9, 9, 5, 0x66ffc0);
+    }
+    hit(66, y + 3, 58, 58, BIXIE);
     int ids[LAST_GUI + 1] = {WEB, FILES, TERMINAL, STORE, EDITOR, SETTINGS}, n = 6;
     for (int i = 1; i <= LAST_GUI; i++) {
         if (!(running & (1u << i)))
@@ -469,6 +487,8 @@ void shell_popup(void) {
         hit(0, 0, width, height - 64, 0);
         if (overlay == LAUNCH)
             launcher();
+        if (overlay == BIXIE)
+            bixie_draw();
         if (overlay == CALENDAR)
             calendar();
         if (overlay == QUICK)
@@ -518,6 +538,8 @@ void ui_slide(int x, bool down) {
     dirty = true;
 }
 bool ui_action(int id) {
+    if (bixie_action(id))
+        return true;
     if (id >= PINNED && id <= PINNED + LAST_GUI) {
         int win = id - PINNED;
         if (app == win && !overlay)
@@ -628,6 +650,10 @@ bool ui_key(int act, const char *s) {
             ui_action(NEXT_STEP);
         return true;
     }
+    if (overlay == BIXIE) {
+        bixie_key(act, s);
+        return true;
+    }
     if (act == F1 + 10 || act == F1 + 11) {
         ui_action(act == F1 + 10 ? LAUNCH : OVERVIEW);
         return true;
@@ -640,7 +666,7 @@ bool ui_key(int act, const char *s) {
     }
     if (overlay == LAUNCH) {
         int list[SCRIPT + LEN(catalog)], n = 0;
-        for (int i = 1; i < SCRIPT - 1 + LEN(catalog); i++) {
+        for (int i = 1; i < SCRIPT + LEN(catalog); i++) {
             int id = match_app(i);
             if (id)
                 list[n++] = id;

@@ -11,6 +11,10 @@ if [ -n "${OB_USB:-}" ]; then
     case "$OB_USB" in *,*) echo 'Commas in USB image paths are unsupported' >&2; exit 1 ;; esac
 fi
 cd "$(dirname "$0")"
+bridge=$PWD/bixie/bridge.py
+python=$PWD/bixie/.venv/bin/python
+assistant=no
+if [ -x "$python" ]; then assistant=yes; else python=python3; fi
 if [ -f OpenBerlyx.iso ]; then
     iso=OpenBerlyx.iso
 else
@@ -24,11 +28,13 @@ live=no
 efi=no
 for arg in "$@"; do
     case "$arg" in
+        --bixie) assistant=yes ;;
+        --no-bixie) assistant=no ;;
         --uefi) efi=yes ;;
         --live) live=yes ;;
         --offline) net=none ;;
         --install) disk=NewDisk.raw ;;
-        *) echo "Usage: $0 [--offline] [--uefi] [--live | --install]" >&2; exit 2 ;;
+        *) echo "Usage: $0 [--bixie | --no-bixie] [--offline] [--uefi] [--live | --install]" >&2; exit 2 ;;
     esac
 done
 mem=1024
@@ -70,8 +76,15 @@ if [ "$efi" = yes ]; then
     set -- "$@" -drive if=pflash,unit=0,format=raw,readonly=on,file="$fw/OVMF_CODE_4M.fd" \
         -drive if=pflash,unit=1,format=raw,snapshot=on,file="$fw/OVMF_VARS_4M.fd"
 fi
+launch() {
+    if [ "$assistant" = yes ]; then
+        if [ "$net" = none ]; then export OB_OFFLINE=1; fi
+        exec "$python" "$bridge" "$qemu" "$@"
+    fi
+    exec "$qemu" "$@"
+}
 if [ "$live" = yes ]; then
-    exec "$qemu" "$@" -boot d -cdrom "$iso"
+    launch "$@" -boot d -cdrom "$iso"
 fi
 if [ -L "$disk" ]; then
     echo "Refusing a symbolic link as the VM disk" >&2
@@ -87,6 +100,6 @@ fi
 set -- "$@" -drive file="$disk",if=none,id=ob,format=raw \
     -device ide-hd,drive=ob,bus=ide.0,unit=0,serial=OPENBERLYX-VM
 if [ "$(dd if="$disk" bs=1 skip=432 count=8 2>/dev/null | LC_ALL=C tr -cd 'A-Z')" = OBNATIVE ]; then
-    exec "$qemu" "$@" -boot c
+    launch "$@" -boot c
 fi
-exec "$qemu" "$@" -boot order=cd,once=d -cdrom "$iso"
+launch "$@" -boot order=cd,once=d -cdrom "$iso"

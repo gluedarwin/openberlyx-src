@@ -1,4 +1,4 @@
-/* One RTL8139 NIC and a single-threaded, polled lwIP network stack. */
+/* One RTL8139 or USB NIC and a single-threaded, polled lwIP network stack. */
 #include "connman_state.h"
 #include "kernel/native.h"
 #include "lwip/dhcp.h"
@@ -84,6 +84,13 @@ static err_t transmit(struct netif *iface, struct pbuf *p) {
     (void)iface;
     if (p->tot_len > 1536)
         return ERR_IF;
+    if (!io) {
+        pbuf_copy_partial(p, packets[0], p->tot_len, 0);
+        if (!usb_send_frame(packets[0], p->tot_len))
+            return ERR_IF;
+        tx++;
+        return ERR_OK;
+    }
     unsigned i = seq % 4;
     if (!(inl(io + 0x10 + i * 4) & (1 << 13)))
         return ERR_MEM;
@@ -100,8 +107,11 @@ static err_t configure(struct netif *n) {
     n->name[1] = 'b';
     n->mtu = 1500;
     n->hwaddr_len = 6;
-    for (int i = 0; i < 6; i++)
-        n->hwaddr[i] = inb(io + i);
+    if (!io)
+        usb_network(n->hwaddr);
+    else
+        for (int i = 0; i < 6; i++)
+            n->hwaddr[i] = inb(io + i);
     n->flags = NETIF_FLAG_BROADCAST | NETIF_FLAG_ETHARP | NETIF_FLAG_ETHERNET;
     n->output = etharp_output;
     n->output_ip6 = ethip6_output;
@@ -109,8 +119,8 @@ static err_t configure(struct netif *n) {
     return ERR_OK;
 }
 void connect_network(void) {
-    if (!io) {
-        transition(CONNMAN_SERVICE_STATE_UNKNOWN, "No RTL8139 adapter");
+    if (!io && !usb_network(NULL)) {
+        transition(CONNMAN_SERVICE_STATE_UNKNOWN, "No supported network adapter");
         return;
     }
     if (connected && !prefs.offline && dhcp_renew(&nic) == ERR_OK) {
@@ -124,19 +134,22 @@ void connect_network(void) {
     netif_set_addr(&nic, ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY));
     dns_setserver(0, IP_ADDR_ANY);
     if (prefs.offline) {
-        outb(io + 0x37, 0);
+        if (io)
+            outb(io + 0x37, 0);
         transition(CONNMAN_SERVICE_STATE_IDLE, "Disconnected");
         return;
     }
     transition(CONNMAN_SERVICE_STATE_ASSOCIATION, "Starting Ethernet");
-    pos = seq = 0;
-    outb(io + 0x37, 0x10);
-    for (int n = 0; n < 100000 && (inb(io + 0x37) & 0x10); n++)
-        asm volatile("pause");
-    outl(io + 0x30, (uintptr_t)pool);
-    outw(io + 0x3c, 0);
-    outb(io + 0x37, 12);
-    outl(io + 0x44, RX_CFG);
+    if (io) {
+        pos = seq = 0;
+        outb(io + 0x37, 0x10);
+        for (int n = 0; n < 100000 && (inb(io + 0x37) & 0x10); n++)
+            asm volatile("pause");
+        outl(io + 0x30, (uintptr_t)pool);
+        outw(io + 0x3c, 0);
+        outb(io + 0x37, 12);
+        outl(io + 0x44, RX_CFG);
+    }
     netif_set_link_up(&nic);
     netif_set_up(&nic);
     if (dhcp_start(&nic) == ERR_OK)
@@ -147,10 +160,12 @@ void connect_network(void) {
 void network_init(void) {
     lwip_init();
     int slot = find_pci(0x813910ec);
-    if (slot >= 0) {
+    if (slot >= 0 && !usb_network(NULL)) {
         enable_pci(slot);
         io = pci(slot, 16) & ~3;
         outb(io + 0x52, 0);
+    }
+    if (io || usb_network(NULL)) {
         netif_add(&nic, ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY), ip_2_ip4(IP4_ADDR_ANY),
                   NULL, configure, ethernet_input);
         netif_create_ip6_linklocal_address(&nic, 1);
@@ -164,10 +179,22 @@ void network_poll(void) {
     static ip_addr_t last_dns;
     sys_check_timeouts();
     netif_poll_all();
-    if (!io || prefs.offline)
+    if ((!io && !usb_network(NULL)) || prefs.offline)
         return;
+    if (!io) {
+        static unsigned char frame[1536];
+        int len = usb_receive_frame(frame);
+        if (len) {
+            struct pbuf *p = pbuf_alloc(PBUF_RAW, len, PBUF_POOL);
+            rx++;
+            extern void link_receive(const unsigned char *, int);
+            link_receive(frame, len);
+            if (p && (pbuf_take(p, frame, len) != ERR_OK || nic.input(p, &nic) != ERR_OK))
+                pbuf_free(p);
+        }
+    }
     static uint64_t stalled;
-    for (int i = 0; i < 64 && !(inb(io + 0x37) & 1); i++) {
+    for (int i = 0; io && i < 64 && !(inb(io + 0x37) & 1); i++) {
         asm volatile("" ::: "memory");
         int len = pool[pos + 2] + pool[pos + 3] * 256;
         // 0xfff0 marks an unfinished DMA. Poll again before declaring a
@@ -237,7 +264,7 @@ static const char *mac_text(const unsigned char *a) {
     return s;
 }
 const char *network_mac(void) {
-    return io ? mac_text(nic.hwaddr) : "-";
+    return io || usb_network(NULL) ? mac_text(nic.hwaddr) : "-";
 }
 void arp_list(char *buf, int cap) {
     strcopy(buf, "IP address       HW type     Flags       HW address            Mask     Device\n",
@@ -255,13 +282,13 @@ void arp_list(char *buf, int cap) {
 }
 
 int link_info(unsigned char *dst) {
-    if (!io)
+    if (!io && !usb_network(NULL))
         return -19;
     memcpy(dst, nic.hwaddr, 6);
     return 0;
 }
 int link_send(const unsigned char *a, const unsigned char *data, int n) {
-    if (!io || prefs.offline)
+    if ((!io && !usb_network(NULL)) || prefs.offline)
         return -101;
     struct pbuf *p = pbuf_alloc(PBUF_RAW, n + 14, PBUF_RAM);
     if (!p)

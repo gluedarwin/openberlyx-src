@@ -1,5 +1,12 @@
 # Release verification
 
+## Bixie and USB networking
+
+- In QEMU, tests/bixie.py opened the native popup from launcher search, the shelf and Terminal. A wake event over the local channel opened the popup and a subsequent transcript opened Files. Super+B also opened the popup in a separate session.
+- Both 190M and 360M generated text with real model weights. Bixie 190M gave an incorrect answer in one guest test. The 360M chat model answered the same question correctly. The larger files were checked by HTTPS range requests only. An interrupted tokenizer transfer resumed and passed SHA-256 verification.
+- A synthesized English recording for each of the three wake phrases was recognized by Vosk. Physical microphone, TTS playback, phone hardware and Wi-Fi association remain untested. The Wi-Fi parser was checked with sample nmcli output.
+- tests/usb_tether.py used a QEMU usb-net adapter with its own subnet. OB obtained a DHCP lease and downloaded a 5 KB HTTP response over USB. The installed disk matched the built kernel and ran jq after installation via fix.
+
 ## Theropoda and Network Manager
 
 - QEMU x86-64, 1920 × 1080. The desktop and editor-close tests covered Save, Discard, Cancel, Persian input, selections, deletion, comment toggling, duplication, indentation, undo and redo. A terminal test launched `theropoda`, inserted spaces with Tab on an empty line, saved a Python file and checked its commented bytes.

@@ -101,7 +101,7 @@ class Guest:
 
 
 @contextmanager
-def boot(disk, cd=True, audio=None, bundle=None, local=False, devices=(), cpu="max"):
+def boot(disk, cd=True, audio=None, bundle=None, local=False, devices=(), cpu="max", pass_fds=()):
     with tempfile.TemporaryDirectory(dir="build") as root:
         path = Path(root)
         args = [QEMU, '-accel', 'tcg', '-cpu', cpu, '-m', '1024', '-display', 'none',
@@ -124,7 +124,7 @@ def boot(disk, cd=True, audio=None, bundle=None, local=False, devices=(), cpu="m
         if cd:
             args += ['-cdrom', str(ISO), '-boot', 'd']
         with (path/'output').open("wb") as log:
-            vm = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
+            vm = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT,pass_fds=pass_fds)
             try:
                 guest = Guest(path, vm)
                 yield guest

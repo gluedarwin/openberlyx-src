@@ -474,7 +474,7 @@ void frost(int x, int y, int w, int h, int radius, Color color, int opacity) {
 void symbol(int id, int x, int y, int size, Color color) {
     if (id < 0 || id >= SYMBOL_COUNT || size <= 0)
         return;
-    const unsigned char *p = (const unsigned char *)(icons + 29 * 6400) + id * 48 * 48;
+    const unsigned char *p = (const unsigned char *)(icons + 30 * 6400) + id * 48 * 48;
     for (int j = 0; j < size; j++)
         for (int i = 0; i < size; i++)
             pixel(x + i, y + j, color, p[(j * 48 / size) * 48 + i * 48 / size]);
