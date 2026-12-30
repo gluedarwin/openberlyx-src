@@ -5,6 +5,13 @@
 #include <string.h>
 #include <unistd.h>
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--open-lua")) {
+        if (syscall(0x4f63, argv[2]) < 0) {
+            perror("fixpkg: cannot open installed Lua app");
+            return 1;
+        }
+        return 0;
+    }
     if (argc == 4 && !strcmp(argv[1], "--download")) {
         static unsigned char data[2097151];
         long size = syscall(0x4f52, argv[2], data, sizeof data);

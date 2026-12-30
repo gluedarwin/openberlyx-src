@@ -10,7 +10,7 @@ The embedded `dosu` verifier accepts commands from Terminal or a console shell. 
 
 Files and Theropoda check permissions for ob independently of the foreground process. Both /bin and /usr/bin list embedded images and applets without allocating one filesystem slot per executable. They are read-only views, including for root. The guest's `fix` uses the embedded CPython executable and C toolchain. It installs user executables in /Home/.fix.
 
-BusyBox init runs as PID 1. The terminal has seven additional process slots. The kernel supports fork, exec of registered binaries, wait, sessions, groups, signals, scheduling priorities, pipes, FIFOs, file locks and selected resource limits. Only one terminal job group can own input at a time. Terminal tabs keep independent histories and directories. Daemons and pipelines consume process slots and share a 224 MiB user page pool. The script and Store windows have separate task records.
+BusyBox init runs as PID 1. The terminal has seven additional process slots. The kernel supports fork, exec of registered binaries, wait, sessions, groups, signals, scheduling priorities, pipes, FIFOs, file locks and selected resource limits. Only one terminal job group can own input at a time. Terminal tabs keep independent histories and directories. Daemons and pipelines consume process slots and share a 208 MiB user page pool. The script and Store windows have separate task records.
 
 `ps`, `lsof`, `iotop` and `vmstat` show snapshots. The single CPU scheduler gives runnable tasks bounded slices based on their priorities. Scheduling policies, resource enforcement, signal handling, /proc, /sys and terminal escape sequences have partial implementations.
 
@@ -42,4 +42,4 @@ Use a disposable disk image and a trusted local administrator. The guest tool `d
 
 ## Application limits
 
-The ELF translator covers a subset of the berlyx-utils x86-64 ABI. Unknown system calls return ENOSYS. Threads, coherent shared mappings, general desktop graphics protocols and arbitrary desktop apps such as Firefox remain unsupported. The namespaces and user page tables are experimental and unsuitable as a security boundary.
+The ELF translator covers a subset of the berlyx-utils x86-64 ABI. Unknown system calls return ENOSYS. Full thread and futex semantics, coherent shared mappings, general desktop graphics protocols and arbitrary desktop apps such as Firefox remain unsupported. The namespaces and user page tables are experimental and unsuitable as a security boundary.

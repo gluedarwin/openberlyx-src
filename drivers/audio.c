@@ -76,3 +76,55 @@ void audio_tone(int volume) {
     audio_write(wave, sizeof wave, volume);
     audio_write(wave, sizeof wave, volume);
 }
+
+// AC'97 PCM-in BDL. Capture is opt-in. Complete 10 ms buffers are copied
+// before returning their descriptors to the controller.
+static struct {
+    uint32_t addr, len;
+} capture[32] __attribute__((aligned(16)));
+static int16_t samples[32][960] __attribute__((aligned(16)));
+static int reader;
+bool capture_enable(bool enable) {
+    if (!bus)
+        return false;
+    outb(bus + 0xb, 0);
+    outb(bus + 0xb, 2);
+    for (int i = 0; i < 5000 && (inb(bus + 0xb) & 2); i++)
+        asm volatile("pause");
+    if (inb(bus + 0xb) & 2)
+        return false;
+    memset(samples, 0, sizeof samples);
+    if (!enable) {
+        outw(mixer + 0x1c, 0x8000);
+        return true;
+    }
+    outw(mixer + 0x1a, 0); // both ADC channels from microphone
+    outw(mixer + 0x1c, 0x0808);
+    reader = 0;
+    for (int i = 0; i < 32; i++) {
+        capture[i].addr = (uintptr_t)samples[i];
+        capture[i].len = 960;
+    }
+    asm volatile("mfence" ::: "memory");
+    outl(bus, (uintptr_t)capture);
+    outb(bus + 5, 31);
+    outb(bus + 0xb, 1);
+    return true;
+}
+bool capture_read(int16_t *mono) {
+    if (!bus || inb(bus + 4) == reader)
+        return false;
+    asm volatile("lfence" ::: "memory");
+    for (int i = 0; i < 80; i++) {
+        int sum = 0;
+        for (int j = 0; j < 6; j++)
+            sum += samples[reader][12 * i + j * 2];
+        mono[i] = sum / 6;
+    }
+    outb(bus + 5, reader);
+    reader = (reader + 1) & 31;
+    return true;
+}
+bool audio_space(void) {
+    return bus && (!playing || inb(bus + 0x14) == last || (inw(bus + 0x16) & 1));
+}

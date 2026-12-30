@@ -281,6 +281,9 @@ static void scancode(uint8_t c) {
 bool selecting;
 static unsigned shift_mask;
 static bool held_back, alt;
+int luma_modifiers(void) {
+    return selecting | (alt << 1);
+}
 static uint64_t repeat_at;
 void desktop_keycode(int code, bool down) {
     static bool control, super, chord;
@@ -295,6 +298,15 @@ void desktop_keycode(int code, bool down) {
     if (!down)
         c |= 128;
     bool win_key = ext && ((c & 127) == 91 || (c & 127) == 92);
+    static bool assistant_key;
+    if ((c & 127) == 48 && (assistant_key || (down && (super || (control && alt))))) {
+        if (down && !assistant_key) {
+            chord = true;
+            shortcut(48);
+        }
+        assistant_key = down;
+        return;
+    }
     if (ext)
         keyboard_handle_scancode(224);
     bool was = keyboard_is_persian();
@@ -411,13 +423,28 @@ void desktop_keycode(int code, bool down) {
         return;
     }
     if (super) {
-        if (c == 57 || c == 1 || c == 48)
+        if (c == 57 || c == 1)
             shortcut(c);
         if (c == 83 && ext && !power_chord) {
             power_chord = true;
             power_start = ticks;
         }
         return;
+    }
+    if (down && !overlay && !modal && luma_active()) {
+        static const char keys[] = "                qwertyuiop    asdfghjkl     zxcvbnm";
+        if (control && c < sizeof keys - 1 && keys[c] != ' ') {
+            gui_key(400 + keys[c], "");
+            return;
+        }
+        if (control && (c == 57 || c == 41 || c == 28)) {
+            gui_key(400 + (c == 57 ? ' ' : c == 41 ? 96 : 13), "");
+            return;
+        }
+        if (c == 1 || c == 71 || c == 79 || c == 15) {
+            gui_key(c == 1 ? 27 : c == 71 ? 264 : c == 79 ? 265 : 9, "");
+            return;
+        }
     }
     // Raw editors bind control chords themselves (e.g. mg uses C-x C-c).
     if (down && control && app == TERMINAL && !overlay && !modal && tty_raw()) {

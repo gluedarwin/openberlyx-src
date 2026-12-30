@@ -95,10 +95,22 @@ void clear_screen(void) {
     tint = mix(bg, accent, prefs.dark ? 110 : 32);
     if (width == 1920 && height == 1080)
         pixel_copy(buf, wallpaper, width * height);
-    else
-        for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-                buf[y * width + x] = wallpaper[(y * 1080 / height) * 1920 + x * 1920 / width];
+    else {
+        // Sample at output pixel centres, retaining subpixel detail in
+        // wallpaper seen through translucent material at non-native modes.
+        int cols[1920];
+        for (int x = 0; x < width; x++)
+            cols[x] = CLAMP((2 * x + 1) * 1920 * 128 / width - 128, 0, 1919 * 256);
+        for (int y = 0; y < height; y++) {
+            int v = CLAMP((2 * y + 1) * 1080 * 128 / height - 128, 0, 1079 * 256);
+            const Color *lo = wallpaper + 1920 * (v >> 8);
+            const Color *hi = lo + ((v >> 8) == 1079 ? 0 : 1920);
+            for (int x = 0; x < width; x++) {
+                int a = cols[x] >> 8, b = MIN(a + 1, 1919), f = cols[x] & 255;
+                buf[y * width + x] = mix(mix(lo[a], lo[b], f), mix(hi[a], hi[b], f), v & 255);
+            }
+        }
+    }
 }
 extern void lv_surface(Color *, int, int);
 extern void lv_panel(int, int, int, int, int, Color, int);
@@ -118,6 +130,28 @@ void glass(int x, int y, int w, int h, int r, Color c, int alpha) {
             asm volatile("rep stosq" : "+D"(p), "+c"(pairs) : "a"(q) : "memory");
             if (n & 1)
                 *p = c;
+        }
+    } else if (alpha > 0 && alpha < 255 && r > 0 && w > 0 && h > 0) {
+        // Antialias the circular outline with a one-pixel coverage ramp.
+        // The interior always samples the current composited pixel.
+        r = MIN(r, MIN(w, h) / 2);
+        for (int j = MAX(0, y); j < MIN(height, y + h); j++) {
+            int dy = MAX(0, 2 * r - 1 - 2 * MIN(j - y, y + h - j - 1));
+            for (int i = MAX(0, x); i < MIN(width, x + w); i++) {
+                int a = alpha;
+                if (dy) {
+                    int dx = MAX(0, 2 * r - 1 - 2 * MIN(i - x, x + w - i - 1));
+                    if (dx) {
+                        int edge = (2 * r + 1) * (2 * r + 1) - dx * dx - dy * dy;
+                        if (edge <= 0)
+                            continue;
+                        if (edge < 8 * r)
+                            a = alpha * edge / (8 * r);
+                    }
+                }
+                Color *p = buf + j * width + i;
+                *p = blend_linear(*p, c, a);
+            }
         }
     } else if (alpha > 0 && alpha < 255 && !r && w > 0 && h > 0) {
         for (int j = MAX(y, 0); j < MIN(height, y + h); j++)

@@ -5,6 +5,7 @@ typedef uint32_t Color;
 enum { NORMAL, BOLD, BODY, TITLE, MONO };
 enum { WHITE = 0xffffff, RED = 0xe45159, GREEN = 0x059973 };
 extern Color bg, ink, muted, side, stroke, accent, tint;
+void web_bitmap(int, int, int, int, int, int, int, int, const Color *);
 void clear_screen(void);
 void present(void);
 void cursor(void);

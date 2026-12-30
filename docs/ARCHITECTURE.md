@@ -4,7 +4,7 @@ Both boot paths enter kernel/multiboot.asm. The OpenBerlyx kernel drives the fra
 
 ## berlyx-utils x86-64 ABI
 
-abi/loader.c maps ELF64 executable and position-independent images, maps PT_INTERP, initializes arguments, environment and the auxiliary vector. The supplied musl interpreter loads BusyBox, the LuaJIT host and the OB tools executable. Each task has a user page table. User addresses are below 2 GiB and the shared user-frame pool is 224 MiB. Stack mappings are 512 KiB for commands and 128 KiB for the LuaJIT host.
+abi/loader.c maps ELF64 executable and position-independent images, maps PT_INTERP, initializes arguments, environment and the auxiliary vector. The supplied musl interpreter loads BusyBox, the LuaJIT host and the OB tools executable. Each task has a user page table. User addresses are below 2 GiB and the shared user-frame pool is 208 MiB. Stack mappings are 512 KiB for commands and 128 KiB for the LuaJIT host.
 
 kernel/gate.asm switches between kernel and user page tables, saves registers and FPU state, and handles SYSCALL, exceptions and timer traps. abi/entry.c dispatches berlyx-utils calls. abi/memory.c validates user copies page by page. abi/process.c schedules terminal processes and preserves shared open-file descriptions across fork. abi/signals.c builds x86-64 signal contexts and restores only user-level flags. abi/tty.c implements line and noncanonical terminal input and a small text grid.
 
@@ -24,8 +24,17 @@ All binaries share the same OB filesystem and network. Page separation alone doe
 
 The compositor records stacking order and individual window positions, redrawing visible windows back to front. The editor tracks UTF-8 byte boundaries for selection and uses measured pixel widths for wrapping. Scroll events go to the window under the pointer. The Store and three installable LuaJIT applications have independent clients. The browser runs a separate user program with a restricted syscall set. It uses QuickJS, a small DOM and a bounded display list. The desktop handles network requests, validates drawing commands and provides fallback text browsing. See abi/webpage.c, gui/web.c and gui/page.js.
 
-The loader inflates immutable program images and the desktop wallpaper at boot. The SDK includes user-mode musl binaries, headers and Python modules. A bounded LZ4 block decoder expands the compiler image. A path hash table indexes the immutable ELF files and headers. Each process can use 128 page-table pages. For installed packages the loader expands OBZ1 files into length-checked ELF images. The kernel provides a restricted NetBSD download call for the guest's fix launcher.
+The loader inflates immutable program images and the desktop wallpaper at boot. The SDK includes user-mode musl binaries, headers and Python modules. The compiler image combines a DEFLATE prefix with a bounded LZ4 block. A path hash table indexes the immutable ELF files and headers. Each process can use 128 page-table pages. For installed packages the loader expands OBZ1 files into length-checked ELF images. The kernel provides a restricted NetBSD download call for the guest's fix launcher.
 
 Task Manager and obtop consume the same process snapshot in abi/activity.c. A termination request identifies a PID and process start time. The kernel checks both and the caller's credentials before acting. kernel/virtual.c checks CPU and firmware controls and attempts virtualization initialization only on the boot CPU.
 
 drivers/usb.c implements OHCI control, interrupt and bulk transfers. abi/block.c translates partial sector operations on the removable disk and its primary MBR partitions. The drive program parses foreign media formats outside the kernel. drivers/audio.c queues signed stereo samples through an AC’97 DMA descriptor ring.
+
+
+## Native execution and downloads
+
+OB schedules bounded user thread contexts through one address space per process. Basic clone, thread-local storage, clear-child-TID and futex waits and wakes support the media port. The thread table has 24 slots including the leader. The normal process limit can reduce this further.
+
+The HTTPS client owns one cooperative kernel stack. The desktop loop advances it in short slices. Guest syscalls sleep and resume by PID after a transfer. Model weights go directly to a firmware-validated RAM range above 1 GiB, separate from the normal 8 MiB download buffer. The CPU decoder runs on a second cooperative stack.
+
+Luma occupies a dedicated LuaJIT client slot. fixpkg verifies its source archive before assembling the program. The kernel checks the assembled SHA-256 before granting the IDE terminal channel. Other source packages use the standard script client. The IDE runs trusted projects with the current user’s permissions.

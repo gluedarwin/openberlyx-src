@@ -19,7 +19,7 @@ These images show an earlier OpenBerlyx release.
 
 ## Start
 
-Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 1 GiB of RAM for BIOS or 2 GiB for UEFI, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
+Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 2 GiB of RAM, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
 
 - Run `sh run.sh` from the extracted product folder or `Run.cmd` with QEMU installed on Windows.
 - Run `sh run.sh --live` for the ISO with temporary storage.
@@ -28,11 +28,26 @@ Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a sin
 
 For the first boot, finish setup with Enter three times. Click the circle at the far left or press Super. Super+Space also opens the launcher. Use Alt+Tab to switch between windows. Search for an application or text file, use arrows to select it and press Enter. Click the date to open the calendar. Click the clock for quick settings. Press F12 for overview, F2 for Terminal, F4 for the local Store or F5 for Settings. Both Alt+Shift and Shift+Alt change the keyboard layout.
 
+## Luma IDE
+
+Use this release’s ISO or installed disk. Older images lack Luma’s event channel. Press **F4**, select **Luma → Install**, then open Luma from the launcher. Or press **F2** and run
+
+```sh
+fixpkg install luma
+luma
+```
+
+![Luma running the Counter project on OpenBerlyx](docs/screenshots/luma.png)
+
+Try **Tests**, **Debug** or **Run** with the starter project. **File → Install with Fix** writes a source package and installs it. Type `Counter` to open the installed project in its own LuaJIT window. To install a previously built project use `fixpkg install /Home/Counter.obfix`. Projects run with your user permissions. Only open code you trust.
+
+The [additional packages branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/devel/luma) contains the IDE source, tests and packager. `fixpkg install luma` builds the release’s verified source snapshot offline. `fixpkg install --online luma` fetches the matching package from GitHub. `fixpkg rm luma` keeps project directories and separately installed programs. The IDE and Terminal share one foreground command slot.
+
 ## Bixie
 
 Press **Super+B**, click the dotted orb, or type `bixie` in Terminal. Try `open files`, `network status` or `list documents`. Native desktop controls are available immediately.
 
-For local AI on a Linux QEMU host, run `sh bixie/setup.sh` once from the product folder, then `OB_VOICE=1 sh run.sh --bixie`. Choose **Bixie 360M → Download** inside the popup. The host stores and runs the selected model. Voice is optional. See [Bixie setup and networking](docs/BIXIE.md) for prerequisites, model sizes, Wi-Fi and USB tethering support.
+For local inference choose **Bixie 190M → Download**. The guest verifies and runs the model in RAM. Use **Mic** to train the wake phrases on an AC’97 device. See [Bixie and networking](docs/BIXIE.md) for model limits and audio setup. Ctrl+Alt+B is an alternate shortcut.
 
 ## Window manager
 
@@ -83,7 +98,11 @@ F2 opens Terminal. The desktop account can install packages under /Home/.fix. Us
 
     gcc --version
     g++ --version
-    fix list
+    fix ls
+    fix find mpv
+    fix mpv
+    mpv --version
+    fix rm mpv
     fix install graphics/pngcheck
     fix info pngcheck
     pngcheck -h
@@ -100,6 +119,8 @@ The Store opens with F4. Search by name or enter a full category/package. Select
 FIGlet, Par, PNGCheck, Pigz, zlib and Lzip have bundled sources. PNGCheck and Pigz pull in zlib automatically. To refresh an online source, use `fix install --online graphics/pngcheck`. The NetBSD Makefile and distinfo come from the NetBSD/pkgsrc mirror on GitHub. The source archive comes from cdn.netbsd.org. The guest checks the archive size and both SHA512 and BLAKE2s digests before compilation. Only install trusted code.
 
 GCC and G++ 15.2.0, libstdc++, GNU Binutils, GNU Make, bmake and CPython 3.12 run through OB's x86-64 ELF interface. `cc` and `c++` use GCC and G++. TinyCC remains available as `tcc`. The binaries come from musl builds. No host compiler or package service participates in guest builds. Try `gcc -o hello hello.c` or `g++ -std=c++20 -o hello hello.cpp`.
+
+Browser and package downloads show progress under the notification bell. One HTTPS transfer runs at a time. Use `fix mpv` to install the bundled mpv 0.36.0 package. Its FFmpeg build supports selected local files and sends video to Terminal and audio to /dev/dsp. Rebuilding mpv with Meson inside OB is unavailable.
 
 The guest builder reads a subset of pkgsrc and make syntax for small C and C++ projects. Packages requiring unsupported make rules, threading, extra languages, large sources or complex build systems may fail. See fix/README.md in the source release. Python also has a reduced set of extension modules.
 
@@ -140,7 +161,7 @@ Theropoda wraps English and Persian using the rendered line width. Ctrl+S saves 
 
 Enter copies indentation and adds a level after `{` or `:`. Comments use `--` for Lua and SQL, `#` for Python, shell, Ruby, YAML, TOML and Makefile, and `//` otherwise. Basic highlighting recognizes common keywords, numbers, quoted text and comments on ASCII rows. Multilingual rows retain their shaping in a single color.
 
-F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. A detected USB tether takes priority over RTL8139. The Wi-Fi control uses an opt-in host NetworkManager connection.
+F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. A detected USB tether takes priority over RTL8139. Direct Wi-Fi association is unavailable. See [USB network support](docs/BIXIE.md#networking).
 
 The launcher, shelf and popups blend the desktop beneath them at full resolution. Enable Reduce transparency in Settings → Accessibility for opaque panels.
 
@@ -148,7 +169,7 @@ When closing a modified document, choose Save to enter or confirm the file name,
 
 Use Ctrl+L for an address, Ctrl+R to reload and Page Up or Page Down to scroll. Try `web www.netbsd.org`. The browser lays out HTML and XHTML with a subset of CSS, images and links. QuickJS runs basic scripts against a small DOM. Explicit TypeScript, JSX and TSX script tags use Sucrase and Preact. PHP and WordPress run on the server and send markup to the browser. Complex CSS, cross-origin assets, modern application frameworks, login flows and interactive forms can fail. A text reader remains available as a fallback. Use trusted test pages and avoid private accounts.
 
-The Store features 119 entries. The 105 additional entries consist of 70 offline ELF options, 3 bundled source ports and 32 online build attempts. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements. See [BerlyxOffice](office/README.md) for the application manager and six independent editors, native project formats and tested limits.
+The Store features 82 packages, including Luma, 71 native ELF options, nine bundled C/C++ source ports and an online source build. Searches can also return unported NetBSD paths. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements. See [BerlyxOffice](office/README.md) for the application manager and six independent editors, native project formats and tested limits.
 
 ## Custom builds on OB
 

@@ -59,6 +59,7 @@ static void finish(void) {
     if (cli.state != TASK_EXIT)
         return;
     tty_reset();
+    video_done();
     if (cli.nline)
         out_text(&cli);
     if (cli.status)
@@ -150,6 +151,7 @@ static void launch(char **v, int n, void (*print)(const char *)) {
         img = image_get("/bin/sh");
     }
     tty_reset();
+    video_done();
     head = pending = 0;
     int rc = spawn(&cli, img, v, n, cwd, print);
     if (rc) {
@@ -159,6 +161,10 @@ static void launch(char **v, int n, void (*print)(const char *)) {
     }
     run_task(&cli, 40);
     finish();
+}
+void luma_launch(char *line) {
+    char *v[] = {"/bin/sh", "-c", line};
+    launch(v, 3, luma_line);
 }
 
 bool abi_direct(const char *cmd, char *args, void (*print)(const char *)) {

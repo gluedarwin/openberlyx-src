@@ -1,11 +1,14 @@
 # Release verification
 
-## Bixie and USB networking
+## Luma, native Bixie and packages
 
-- In QEMU, tests/bixie.py opened the native popup from launcher search, the shelf and Terminal. A wake event over the local channel opened the popup and a subsequent transcript opened Files. Super+B also opened the popup in a separate session.
-- Both 190M and 360M generated text with real model weights. Bixie 190M gave an incorrect answer in one guest test. The 360M chat model answered the same question correctly. The larger files were checked by HTTPS range requests only. An interrupted tokenizer transfer resumed and passed SHA-256 verification.
-- A synthesized English recording for each of the three wake phrases was recognized by Vosk. Physical microphone, TTS playback, phone hardware and Wi-Fi association remain untested. The Wi-Fi parser was checked with sample nmcli output.
-- tests/usb_tether.py used a QEMU usb-net adapter with its own subnet. OB obtained a DHCP lease and downloaded a 5 KB HTTP response over USB. The installed disk matched the built kernel and ran jq after installation via fix.
+- Luma passed the supplied LuaJIT unit suite. Both the Store and Terminal installed Luma in QEMU. The IDE rendered its editor, reported two passing Counter tests, paused in Debug, incremented the preview and built Counter.obfix. Its terminal ran Git 2.56.1. Counter launched independently and retained its receipt after removing Luma. Remote Git operations were not verified.
+- The 82 featured Store cards opened their detail dialogs and submitted install requests in the LuaJIT widget test. The list excludes the earlier built-in desktop utilities. This checks UI dispatch, not every program’s behavior.
+- The guest tested `fix mpv`, the executable version and a local two-second H.264/AAC MP4. OB received 160 × 90 video frames and stereo PCM. QEMU used a silent audio backend. A GCC source test compiled Par with custom options and rejected an invalid option.
+- The guest opened Bixie from Super+B, launcher search, the shelf, `bixie` and `/bin/bixie`. It verified the real 190M weights and generated “Paris.” for the capital of France. AC’97 capture could be enabled and disabled. Physical input, wake accuracy and speech intelligibility were not tested.
+- tests/transfer.py served the full 381,093,344-byte checkpoint and the published Luma package from a loopback HTTPS test origin. OB opened Theropoda while downloading, verified the model and installed the package. Live public HTTPS access from the guest was not tested.
+- tests/usb_tether.py obtained a DHCP lease and retrieved a 5 KB HTTP response over QEMU’s USB RNDIS device. tests/ncm.c checked iPhone datagram parsing and rejection of truncated or invalid blocks. Physical phones and CDC Ethernet adapters were not tested. Direct Wi-Fi association is unavailable.
+- Installation to a fresh virtual disk preserved every kernel byte. The installed system installed jq through fix and evaluated an expression.
 
 ## Theropoda and Network Manager
 

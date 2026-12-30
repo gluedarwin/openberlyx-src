@@ -52,8 +52,8 @@ void snapshot(Activity *out, unsigned uid) {
             out->payload += nodes[i].len;
         }
     }
-    const char *states[] = {"Exiting",  "Running", "Input",  "Event",
-                            "Sleeping", "Waiting", "Zombie", "vfork"};
+    const char *states[] = {"Exiting", "Running", "Input",    "Event", "Sleeping", "Waiting",
+                            "Zombie",  "vfork",   "Download", "Futex", "Joined"};
     for (int i = 0; i < LEN(samples) && out->count < OB_ROWS; i++) {
         Task *t = slot(i);
         if (!t || !t->pid)

@@ -185,7 +185,8 @@ enum app {
     NEVIS,
     NESHOON,
     VIZI,
-    LAST_GUI = VIZI
+    LUMA,
+    LAST_GUI = LUMA
 };
 void open_app(int app);
 void edit_file(int id);

@@ -1,15 +1,8 @@
 local u=ui
 local data={
+ {11,'Luma','LuaJIT IDE • OBports','لوما','محیط توسعهٔ لواجیت',path='devel/luma',icon=15,summary='Write, debug and test LuaJIT apps. Build .obfix packages and install them locally with fixpkg.'},
  {8,'FIGlet','NetBSD pkgsrc  •  ASCII banners','فیگلت','ساخت بنر متنی',0x3167d9,'Aa'},
- {12,'BerlyxOffice','Install and manage six independent apps','برلیکس آفیس','اسناد، جدول، ارائه، تصویر و صدا',icon=23},
  {9,'Par','NetBSD pkgsrc  •  Format paragraphs','پاراگراف','قالب‌بندی متن',0x3167d9,'¶'},
- {5,'Tasks','Checklists saved in Markdown','کارها','فهرست کارهای روزانه',0x3167d9,'✓'},
- {6,'Color studio','Mix RGB and hexadecimal colors','رنگ‌ها','ساخت و تبدیل رنگ',0x984ab6,'RGB'},
- {1,'Temperature','Celsius to Fahrenheit','دما','تبدیل سلسیوس به فارنهایت',0xca503d,'°C'},
- {7,'Word count','Words, characters and reading time','شمارش واژه','آمار متن و زمان خواندن',0x008578,'Aa'},
- {2,'Distance','Kilometres to miles','مسافت','کیلومتر به مایل',0x225ab6,'km'},
- {3,'Split a bill','Share the total across a group','تقسیم هزینه','محاسبه سهم هر نفر',0x8453be,'÷'},
- {4,'Sale price','Apply a percentage discount','قیمت فروش','محاسبه قیمت با تخفیف',0x087c61,'%'},
  {11,'PNGCheck','PNG validator  •  Installs zlib','PNGCheck','بررسی تصویر و نصب zlib',path='graphics/pngcheck'},
  {11,'Lzip','LZMA compression  •  C++','Lzip','فشرده‌سازی با سی پلاس پلاس',path='archivers/lzip'},
  {11,'Pigz','Gzip compressor  •  Installs zlib','Pigz','فشرده‌سازی و نصب zlib',path='archivers/pigz'},
@@ -130,9 +123,11 @@ for _,p in ipairs({
   {'wavpack','audio/wavpack','Audio codec for lossless, lossy and...','Audio codec for lossless, lossy and hybrid compression',24},
   {'moc','audio/moc','Curses based console audio player','Curses based console audio player',24},
   {'ncmpcpp','audio/ncmpcpp','Featureful (n)curses based musicpd...','Featureful (n)curses based musicpd client inspired by ncmpc',24},
-  {'mpv','multimedia/mpv','Video player based on MPlayer and...','Video player based on MPlayer and mplayer2',24},
+  {'mpv','multimedia/mpv','Local media • command line','Play local media using FFmpeg, OB terminal video and AC97 audio.',24},
 }) do
-  data[#data+1]={10,p[1],p[3],p[1],p[3],path=p[2],summary=p[4],icon=p[5]}
+  if native[p[2]] or bundledSource[p[2]] or p[2]=="archivers/lunzip" then
+    data[#data+1]={10,p[1],p[3],p[1],p[3],path=p[2],summary=p[4],icon=p[5]}
+  end
 end
 local bundled={['misc/figlet']=true,['textproc/par']=true}
 for _,d in ipairs(data) do if d.path then bundled[d.path]=true end end
@@ -210,23 +205,22 @@ local function details(slot)
   local d=slot.data
   local id,path,has=slot.id,slot.path,slot.owned
   local runtime=native[path]
-  local available=runtime or bundledSource[path]
+  local available=runtime or bundledSource[path] or path=="devel/luma"
   local function close() u.popup(nil) end
   local function apply()
     close()
-    if id==12 then u.request(has and 42 or 41)
-    elseif path then u.request(has and (available and 34 or 33) or (id==10 and not available) and 30 or 31,path)
+    if path then u.request(has and (available and 34 or 33) or (id==10 and not available) and 30 or 31,path)
     else u.request((has and 10 or 0)+id) end
   end
   local function remove()
     close()
-    u.request(id==12 and 43 or path and 32 or 20+id,path)
+    u.request(path and 32 or 20+id,path)
   end
   local source=path or id==8 and 'misc/figlet' or id==9 and 'textproc/par'
   local body=u.column{pad=24,gap=8,bg='fill',radius=24,
     u.row{height=64,gap=16,u.icon{id=slot.icon.id,width=64},u.column{
       u.label{text=slot.title.text,style=u.title},
-      u.label{text=runtime and 'OB native ELF  /  '..source or source and 'NetBSD pkgsrc  /  '..source or 'OpenBerlyx  /  Desktop app',color='muted'}}}}
+      u.label{text=path=="devel/luma" and "OBports  /  devel/luma" or runtime and 'OB native ELF  /  '..source or 'NetBSD pkgsrc  /  '..source,color='muted'}}}}
   local line=''
   for word in (d.summary or slot.sub.text):gmatch('%S+') do
     if line~='' and u.measure(line..' '..word,0)>480 then
@@ -237,13 +231,12 @@ local function details(slot)
   end
   body:add(u.label{text=line,height=23})
   body:add(u.label{height=24,color='muted',text=has and 'Installed on this device'
-    or runtime and ('Offline ELF • Alpine musl '..runtime.version..' • '..runtime.cmd)
+    or path=="devel/luma" and "Verified source • LuaJIT and Git included"
+    or runtime and ('Bundled executable • musl '..runtime.version..' • '..runtime.cmd)
     or bundledSource[path] and 'Offline source build • GCC and ncurses'
     or path=='archivers/lunzip' and 'Online • Builds with GCC on OpenBerlyx'
     or id==10 and 'Online source build • May require an additional port'
-    or source and 'Bundled source • Builds locally with fix'
-    or id==12 and 'Kesh, Khoon, Chin, Nevis, Neshoon and Vizi'
-    or 'Included on this device • Offline installation'})
+    or 'Bundled source • Builds locally with fix'})
   if runtime then
     body:add(u.label{height=22,color='muted',text='Shared libraries: '..select(2,runtime.libs:gsub('%.so',''))})
   end

@@ -103,4 +103,4 @@ audio/lame	Alpine musl ELF	Output check passed	0 b'\xff\xfbP\xc4\x00\x00\x00\x00
 audio/wavpack	Alpine musl ELF	Output check passed	0 b'wvpkp\x00\x00\x00\x10\x04\x00\x00:\x11\x00' b''
 audio/moc	pkgsrc source	Build blocked	audio/moc needs a custom build system
 audio/ncmpcpp	pkgsrc source	Build blocked	audio/ncmpcpp needs a custom build system
-multimedia/mpv	pkgsrc source	Build blocked	expected 1 to 40 C or C++ sources
+multimedia/mpv	OB musl ELF	Output check passed	Local H.264/AAC MP4 produced video and PCM, exit 0

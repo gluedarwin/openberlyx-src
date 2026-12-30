@@ -68,3 +68,4 @@ audio/wavpack	wavpack	5.8.1-r0	libc.musl-x86_64.so.1,libwavpack.so.1
 devel/gmake	gmake	4.4.1-r3	libc.musl-x86_64.so.1
 devel/bmake	bmake	20251111-r0	libc.musl-x86_64.so.1
 lang/python312	python312	3.12.16-r0	libc.musl-x86_64.so.1
+multimedia/mpv	mpv	0.36.0	libass.so.9,libbrotlicommon.so.1,libbrotlidec.so.1,libbz2.so.1,libc.musl-x86_64.so.1,libexpat.so.1,libfontconfig.so.1,libfreetype.so.6,libfribidi.so.0,libglib-2.0.so.0,libgraphite2.so.3,libharfbuzz.so.0,libintl.so.8,libpcre2-8.so.0,libpng16.so.16,libunibreak.so.6,libz.so.1

@@ -82,6 +82,8 @@ int device_io(File *f, U address, U n, bool write, U *pos) {
         n = MIN(n, sizeof samples);
         if (from_user(samples, address, n))
             return -14;
+        static bool started;
+        if(!started){started=true;logline("PCM device streaming");}
         return audio_write(samples, n, sound_level);
     }
     if (device == 0x107)

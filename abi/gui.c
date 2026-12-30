@@ -1,7 +1,9 @@
 #include "abi.h"
+#include "bearssl.h"
 #include "desktop/apps.h"
 #include "gui/channel.h"
 #include "internal.h"
+#include "luma.h"
 
 typedef struct {
     Task client;
@@ -16,6 +18,56 @@ static Window store, scripts[LAST_GUI - SCRIPT + 1];
 static char remote_port[74];
 static char script_path[LEN(scripts)][PATH_MAX_OB];
 static int script_dir[LEN(scripts)];
+static bool luma_job, luma_busy;
+static char luma_command[512], transcript[16384];
+static unsigned used;
+#define IDE (scripts + (LUMA - SCRIPT))
+static char pending_gui[NAMELEN];
+static bool is_luma(Window *g) {
+    return g == IDE;
+}
+static int package_script(const char *name) {
+    int dir = lookup(HOME, ".fix");
+    if (dir < FIRST || nodes[dir].kind != DIR || !desktop_access(dir, 1))
+        return -1;
+    int record = lookup(dir, fmt(".%s", name));
+    int src = lookup(dir, fmt("%s.lua", name));
+    if (record < FIRST || !desktop_access(record, 4) || !files[record] || src < FIRST ||
+        !files[src] || !desktop_access(src, 4))
+        return -1;
+    const char *prefix = fmt("%s/%s\n", eq(name, "luma") ? "devel" : "lua", name);
+    return !strncmp(files[record], prefix, strlen(prefix)) ? src : -1;
+}
+bool luma_launcher(void) {
+    return package_script("luma") >= FIRST;
+}
+bool luma_active(void) {
+    return app == LUMA;
+}
+long queue_lua(U ptr) {
+    char name[NAMELEN];
+    if (find_pid(task->pid) != task || task->daemon || task->domain.uid != 1000 ||
+        user_string(name, ptr, sizeof name) || !*name || strchr(name, '/') ||
+        package_script(name) < FIRST)
+        return -1;
+    if (*pending_gui)
+        return -16;
+    copy(pending_gui, name);
+    return 0;
+}
+void luma_line(const char *s) {
+    while (*s && used + 1 < sizeof transcript)
+        transcript[used++] = *s++;
+    if (used < sizeof transcript)
+        transcript[used++] = '\n';
+}
+long luma_output(unsigned long dest, unsigned long size) {
+    if (task != &IDE->client || size < used)
+        return -1;
+    if (to_user(dest, transcript, used))
+        return -14;
+    return used;
+}
 static Window *window_for(int id) {
     return id == STORE ? &store : id >= SCRIPT && id <= LAST_GUI ? scripts + (id - SCRIPT) : NULL;
 }
@@ -68,6 +120,12 @@ long gui_exchange(Frame *r) {
     g->event = r->dx;
     g->count = r->si;
     int a = r->r10;
+    if (is_luma(g)) {
+        if (a == 80 && !luma_job && !user_string(luma_command, r->r8, sizeof luma_command))
+            g->open = a;
+        if (a == 70 || (a == 82 && luma_job))
+            g->open = a;
+    }
     if (g == &store && a >= 30 && a <= 34 && !user_string(remote_port, r->r8, sizeof remote_port))
         g->open = a;
     // Restrict management to the dedicated manager, never a generic script.
@@ -104,7 +162,8 @@ static void report(const char *s) {
 static bool resume(Window *g) {
     Task *t = &g->client;
     t->state = TASK_RUN;
-    run_task(t, 400);
+    // First launch parses the editor, scans the project and writes starter files.
+    run_task(t, is_luma(g) ? (g->width ? 1600 : 6000) : 400);
     if (t->state == TASK_UI)
         return true;
     if (t->nline)
@@ -123,6 +182,8 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         return;
     task = &g->client;
     Event e = {kind, g->width, g->height, x, y, key, g->flags, g->mask, g->accent, {0}};
+    if (is_luma(g))
+        e.mask = luma_modifiers();
     if (text)
         copy(e.text, text);
     if (to_user(g->event, &e, sizeof e)) {
@@ -134,6 +195,22 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         return;
     if (kind != 1)
         dirty = true;
+    if (is_luma(g) && g->open == 80) {
+        g->open = 0;
+        used = 0;
+        if (cli_active()) {
+            luma_busy = true;
+            luma_line("A terminal command is already running");
+            luma_line("berlyx-utils exit 1");
+        } else {
+            luma_job = true;
+            luma_launch(luma_command);
+        }
+    } else if (is_luma(g) && g->open == 82) {
+        g->open = 0;
+        if (cli_active())
+            cli_key(ESC, "");
+    }
     if (kind != 1 && g != &store && g->open == 70) {
         g->open = 0;
         drop_client(SCRIPT + (int)(g - scripts));
@@ -173,8 +250,23 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
             run_port(id - 1);
     }
 }
+void luma_poll(void) {
+    if (*pending_gui) {
+        if (eq(pending_gui, "luma"))
+            open_app(LUMA);
+        else
+            gui_start(fmt("/Home/.fix/%s.lua", pending_gui));
+        pending_gui[0] = 0;
+    }
+    if (luma_busy || (luma_job && !cli_active())) {
+        luma_busy = false;
+        luma_job = false;
+        if (IDE->client.state == TASK_UI)
+            dispatch(IDE, 8, 0, 0, 0, NULL);
+    }
+}
 bool gui_request_close(int id) {
-    if (id < KESH || id > VIZI)
+    if (id < KESH || id > LUMA)
         return false;
     Window *g = window_for(id);
     if (g->failed || g->client.state != TASK_UI)
@@ -208,6 +300,23 @@ void gui_draw(int x, int y, int w, int h) {
     Window *g = current();
     if (!g->client.state && !g->failed) {
         int index = app == STORE ? 0 : app - SCRIPT;
+        if (app == LUMA) {
+            int i = package_script("luma");
+            unsigned char actual[32] = {0};
+            if (i >= FIRST) {
+                br_sha256_context sha;
+                br_sha256_init(&sha);
+                br_sha256_update(&sha, files[i], nodes[i].len);
+                br_sha256_out(&sha, actual);
+            }
+            if (memcmp(actual, luma_hash, sizeof actual)) {
+                g->failed = true;
+                copy(g->error, "Reinstall the verified IDE with fixpkg install luma");
+                return;
+            }
+            copy(script_path[index], "/Home/.fix/luma.lua");
+            script_dir[index] = HOME;
+        }
         char *argv[] = {"/bin/obgui", g == &store ? "--store" : script_path[index]};
         g->error[0] = 0;
         int rc = spawn(&g->client, image_get(argv[0]), argv, 1 + !!argv[1][0],

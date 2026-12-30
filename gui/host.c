@@ -9,8 +9,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+static int project_mkdir(lua_State *L) {
+    lua_pushboolean(L, !mkdir(luaL_checkstring(L, 1), 0700));
+    return 1;
+}
+static int command_output(lua_State *L) {
+    static char text[16384];
+    long n = syscall(OB_LUMA_LOG, text, sizeof text);
+    lua_pushlstring(L, text, n >= 0 ? n : 0);
+    return 1;
+}
 
 static int listdir(lua_State *L) {
     DIR *dir = opendir(luaL_checkstring(L, 1));
@@ -142,6 +153,8 @@ int main(int argc, char **argv) {
         return 1;
     luaL_openlibs(L);
     lua_register(L, "_listdir", listdir);
+    lua_register(L, "_mkdir", project_mkdir);
+    lua_register(L, "_command_output", command_output);
     lua_register(L, "_measure", measure);
     lua_register(L, "_paint", paint);
     lua_register(L, "_receive", receive);

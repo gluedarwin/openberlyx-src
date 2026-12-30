@@ -17,7 +17,7 @@ static void unpark(Task *t) {
     t->vparent = 0;
 }
 static int fork_task(U flags, U sp, U child_tid) {
-    // SIGCHLD, child TID, and the synchronous vfork form. No threads.
+    // Process creation only. CLONE_THREAD uses the shared address space below.
     if ((flags & 255) != 17 || (flags & ~0x012041ffULL) || ((flags & 256) && !(flags & 0x4000)))
         return -38;
     Task *p = task, *c = NULL;
@@ -236,10 +236,142 @@ static long wait_for(int pid, U status, int options, U usage) {
     task->state = TASK_RETRY;
     return -11;
 }
+
+static void save_thread(Task *t, Thread *v) {
+    v->regs = t->regs;
+    memcpy(v->fp, t->fp, sizeof v->fp);
+    v->fs = t->fs;
+    v->gs = t->gs;
+    v->mask = t->mask;
+    v->child_tid = t->child_tid;
+    v->robust = t->robust;
+    v->wake = t->wake;
+    v->deadline = t->deadline;
+    v->prior_mask = t->prior_mask;
+    memcpy(v->alt, t->alt, sizeof v->alt);
+    v->futex = t->futex;
+    v->rendezvous = t->rendezvous;
+    v->state = t->state;
+    v->suspended = t->suspended;
+}
+static void load_thread(Task *t, const Thread *v) {
+    t->regs = v->regs;
+    memcpy(t->fp, v->fp, sizeof t->fp);
+    t->fs = v->fs;
+    t->gs = v->gs;
+    t->mask = v->mask;
+    t->child_tid = v->child_tid;
+    t->robust = v->robust;
+    t->wake = v->wake;
+    t->deadline = v->deadline;
+    t->prior_mask = v->prior_mask;
+    memcpy(t->alt, v->alt, sizeof t->alt);
+    t->futex = v->futex;
+    t->rendezvous = v->rendezvous;
+    t->state = v->state;
+    t->suspended = v->suspended;
+}
+int thread_id(void) {
+    return task->active_thread ? task->threads[task->active_thread].tid : task->pid;
+}
+static long clone_thread(Frame *r) {
+    // Require VM, FS, FILES, SIGHAND, THREAD, SETTLS and a user stack.
+    U flags = r->di;
+    if (task->workers >= THREADS - 1 || (U)task->workers + 1 >= task->domain.limit[6][0])
+        return -11;
+    if ((flags & 0x90f00) != 0x90f00 || (flags & ~0x17d0f00ULL))
+        return -38;
+    if (!r->si || r->si >= 0x80000000 || r->r8 >= 0x80000000)
+        return -22;
+    for (int i = 1; i < THREADS; i++) {
+        Thread *v = &task->threads[i];
+        if (v->tid)
+            continue;
+        int tid = next_pid++;
+        if ((flags & 0x100000) && to_user(r->dx, &tid, 4))
+            return -14;
+        if ((flags & 0x1000000) && to_user(r->r10, &tid, 4))
+            return -14;
+        save_thread(task, v);
+        v->tid = tid;
+        v->regs.sp = r->si;
+        v->regs.ax = 0;
+        v->fs = r->r8;
+        v->child_tid = flags & 0x200000 ? r->r10 : 0;
+        v->robust = v->wake = v->deadline = v->futex = 0;
+        v->alt[0] = v->alt[2] = 0;
+        v->alt[1] = 2;
+        task->workers++;
+        return tid;
+    }
+    return -11;
+}
+static int wake_futex(U address, int count) {
+    int n = 0;
+    for (int i = 0; i < THREADS && n < count; i++) {
+        Thread *v = &task->threads[i];
+        if (i == task->active_thread || (i && !v->tid))
+            continue;
+        if (v->state == TASK_FUTEX && v->futex == address) {
+            v->state = TASK_RUN;
+            v->regs.ax = 0;
+            n++;
+        }
+    }
+    return n;
+}
+long thread_futex(Frame *r, U realtime) {
+    U a = r->di;
+    int op = r->si & 127;
+    if (a & 3)
+        return -22;
+    if (op == 1 || op == 10)
+        return wake_futex(a, r->dx);
+    if (op != 0 && op != 9)
+        return -38;
+    uint32_t value;
+    if (from_user(&value, a, 4))
+        return -14;
+    if (value != (uint32_t)r->dx)
+        return -11;
+    task->wake = ~0ULL;
+    if (r->r10) {
+        U ts[2];
+        if (from_user(ts, r->r10, 16))
+            return -14;
+        if (ts[0] > 0xffffffff || ts[1] >= 1000000000)
+            return -22;
+        U ms = ts[0] * 1000 + (ts[1] + 999999) / 1000000;
+        if (op == 9) {
+            U base = (r->si & 256) ? realtime * 1000 + ticks % 1000 : ticks;
+            ms = ms > base ? ms - base : 0;
+        }
+        if (!ms)
+            return -110;
+        task->wake = ticks + ms;
+    }
+    task->futex = a;
+    task->state = TASK_FUTEX;
+    return 0;
+}
+void thread_exit(int status) {
+    if (task->child_tid) {
+        unsigned zero = 0;
+        if (!to_user(task->child_tid, &zero, 4))
+            wake_futex(task->child_tid, THREADS);
+    }
+    if (!task->active_thread)
+        task->status = status;
+    task->state = task->workers ? TASK_DONE : TASK_EXIT;
+}
 long process_call(Frame *r) {
     // The two GUI tasks have only the display event loop.
     if (!task->print || find_pid(task->pid) != task)
         return -38;
+    if (r->ax == 56 && (r->di & 0x10000))
+        return clone_thread(r);
+    if (task->workers && r->ax >= 56 && r->ax <= 59)
+        return -11;
     switch (r->ax) {
     case 56:
         return fork_task(r->di, r->si, r->r10);
@@ -287,6 +419,24 @@ static void retire(Task *t) {
     t->sig = sig;
     t->peak = peak;
 }
+static void schedule_thread(Task *t, int budget) {
+    task = t;
+    if (t->state == TASK_FUTEX && ticks >= t->wake) {
+        t->regs.ax = -110;
+        t->state = TASK_RUN;
+    }
+    if (t->state == TASK_SLEEP && ticks >= t->wake)
+        t->state = TASK_RUN;
+    if (t->state == TASK_RETRY) {
+        task = t;
+        t->state = TASK_RUN;
+        long result = berlyx_utils_call(&t->regs);
+        if (t->state != TASK_INPUT && t->state != TASK_RETRY)
+            t->regs.ax = result;
+    }
+    if (t->state == TASK_RUN)
+        run_task(t, budget);
+}
 void processes_poll(void) {
     for (int i = 0; i < PROCESSES; i++) {
         Task *t = processes + i;
@@ -297,17 +447,30 @@ void processes_poll(void) {
             d->alarm = d->interval ? ticks + d->interval : 0;
             notify_task(t, 14);
         }
-        if (t->state == TASK_SLEEP && ticks >= t->wake)
-            t->state = TASK_RUN;
-        if (t->state == TASK_RETRY) {
-            task = t;
-            t->state = TASK_RUN;
-            long result = berlyx_utils_call(&t->regs);
-            if (t->state != TASK_INPUT && t->state != TASK_RETRY)
-                t->regs.ax = result;
+        schedule_thread(t, CLAMP(3 - d->nice / 5 + d->priority / 12 - d->ioprio / 8192, 1, 10));
+        if (t->workers && t->state != TASK_EXIT) {
+            save_thread(t, t->threads);
+            for (int j = 1; j < THREADS; j++) {
+                Thread *v = &t->threads[j];
+                if (!v->tid)
+                    continue;
+                t->active_thread = j;
+                load_thread(t, v);
+                schedule_thread(t, 1);
+                if (t->state == TASK_EXIT)
+                    break;
+                if (t->state == TASK_DONE) {
+                    memset(v, 0, sizeof *v);
+                    t->workers--;
+                } else
+                    save_thread(t, v);
+            }
+            t->active_thread = 0;
+            if (t->state != TASK_EXIT)
+                load_thread(t, t->threads);
+            if (t->state == TASK_DONE && !t->workers)
+                t->state = TASK_EXIT;
         }
-        if (t->state == TASK_RUN)
-            run_task(t, CLAMP(3 - d->nice / 5 + d->priority / 12 - d->ioprio / 8192, 1, 10));
         if (i && t->state == TASK_EXIT)
             retire(t);
     }

@@ -2,6 +2,7 @@
 #define OB_KERNEL
 #include "tools/activity.h"
 extern long read_report(uint64_t, uint64_t);
+#include "abi.h"
 #include "desktop/draw.h"
 #include "gui/channel.h"
 #include "gui/web.h"
@@ -41,10 +42,31 @@ long berlyx_utils_call(Frame *r) {
         if (find_pid(task->pid) != task || a == (unsigned)task->pid)
             return -1;
         return stop_job(a, b, task->domain.uid);
+    case 0x4f64: {
+        extern long video_present(U, U, U, long);
+        return video_present(a, b, c, d);
+    }
+    case 0x4f63: {
+        extern long queue_lua(U);
+        return queue_lua(a);
+    }
+    case 0x4f62: {
+        extern void bixie_open(void);
+        if (find_pid(task->pid) != task || task->daemon)
+            return -1;
+        bixie_open();
+        return 0;
+    }
     case 0x4f52: {
+        if (task->active_thread)
+            return -16;
         char name[128];
         if (user_string(name, a, sizeof name) || !*name)
             return -22;
+        if (eq(name, "luma.obfix"))
+            return fetch_user(
+                "raw.githubusercontent.com/gluedarwin/openberlyx-src/OBports-pkgs/dist/luma.obfix",
+                b, c, false);
         int separators = 0;
         const char *leaf = name;
         for (char *p = name; *p; p++) {
@@ -66,14 +88,7 @@ long berlyx_utils_call(Frame *r) {
             return -22;
         const char *url = separators ? fmt("raw.githubusercontent.com/NetBSD/pkgsrc/trunk/%s", name)
                                      : fmt("cdn.netbsd.org/pub/pkgsrc/distfiles/%s", name);
-        Task *caller = task;
-        bool ok = !web_busy && https_get(url);
-        task = caller;
-        if (!ok)
-            return -5;
-        if ((U)web_size > c)
-            return -27;
-        return to_user(b, web_body, web_size) ? -14 : web_size;
+        return fetch_user(url, b, c, false);
     }
     case OB_CONTROL: {
         extern long control(U, U, U);
@@ -134,11 +149,12 @@ long berlyx_utils_call(Frame *r) {
         return 0;
     }
     case 39:
-    case 186:
         return task->pid;
+    case 186:
+        return thread_id();
     case 218:
         task->child_tid = a;
-        return task->pid;
+        return thread_id();
     case 273:
         if (b != 24)
             return -22;
@@ -160,6 +176,8 @@ long berlyx_utils_call(Frame *r) {
     case 234:
         return process_call(r);
     case 60:
+        thread_exit(a & 255);
+        return 0;
     case 231:
         task->status = a & 255;
         task->state = TASK_EXIT;
@@ -200,17 +218,10 @@ long berlyx_utils_call(Frame *r) {
         U sec = seconds();
         return a && to_user(a, &sec, 8) ? -14 : (long)sec;
     }
-    case 202: {
-        int op = b & 127;
-        if (op == 1 || op == 10)
-            return 0;
-        if (op != 0 && op != 9)
-            return -38;
-        uint32_t val;
-        if (from_user(&val, a, 4))
-            return -14;
-        return val != (uint32_t)c ? -11 : -38;
-    }
+    case 202:
+        return thread_futex(r, (b & 256) ? seconds() : 0);
+    case 324:
+        return a == 0 && !b ? 0 : -38; // MEMBARRIER_CMD_QUERY, no advertised commands
     case 204: {
         U mask = 1;
         if (b < 8)
@@ -233,9 +244,45 @@ long berlyx_utils_call(Frame *r) {
         int rc = user_string(s, a, sizeof s);
         return rc ? rc : string_width(b, s);
     }
+    case OB_LUMA_LOG:
+        return luma_output(a, b);
     case OB_PRESENT:
         return gui_exchange(r);
     default:
         return system_call(r);
     }
+}
+
+// A blocked process owns only a PID and a user-space range. Re-resolve
+// both after I/O so exit, signals and PID slot reuse cannot corrupt memory.
+static int waiting;
+static U out_addr, out_limit;
+static bool resource;
+static void resume_fetch(bool ok) {
+    Task *saved = task, *p = find_pid(waiting);
+    if (!p || p->state != TASK_WEB)
+        return;
+    task = p;
+    long rc = -5;
+    if (ok) {
+        if (resource && (web_size < 1 || web_size > 2097152))
+            rc = -1;
+        else if ((U)web_size > out_limit)
+            rc = -27;
+        else
+            rc = to_user(out_addr, web_body, web_size) ? -14 : web_size;
+    }
+    p->regs.ax = rc;
+    p->state = TASK_RUN;
+    task = saved;
+}
+long fetch_user(const char *url, U addr, U length, bool page) {
+    if (!web_start(url, page, NULL, 0, resume_fetch))
+        return -16;
+    waiting = task->pid;
+    resource = page;
+    out_addr = addr;
+    out_limit = length;
+    task->state = TASK_WEB;
+    return 0;
 }

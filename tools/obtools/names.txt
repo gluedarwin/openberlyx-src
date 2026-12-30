@@ -32,3 +32,4 @@ ifup
 ifdown
 udhcpc
 switch_root
+bixie

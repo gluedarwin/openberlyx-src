@@ -41,10 +41,12 @@ build/obweb: $(B)/quickjs/lib.a gui/web.c gui/web.h gui/page.js gui/channel.h ve
 $(B)/sdk.h: $(shell find gui/berlyxoffice -name "*.lua") build/obtop build/obweb
 build/fix: fix/launcher.c | $(B)
 	$(MUSL_CC) -Os -fPIE -pie -s $< -o $@
-$(B)/sdk.h: $(shell find vendor/terminal -type f) $(wildcard vendor/ports/*) $(B)/wall.raw tools/sdk.py $(wildcard vendor/sdk/*) $(shell find vendor/pkgsrc -type f) fix/native.py build/fix
+$(B)/sdk.h: $(shell find vendor/terminal -type f) $(wildcard vendor/ports/* vendor/mpv/* vendor/additional/*) $(B)/ca.bin fix/OpenBerlyx.mk $(B)/wall.raw tools/sdk.py $(wildcard vendor/sdk/*) $(shell find vendor/pkgsrc -type f) fix/native.py build/fix
 	python3 tools/sdk.py
 $(B)/gcc.h: tools/gcc.py vendor/gcc/SHA256SUMS $(wildcard vendor/gcc/*.apk) | $(B)
 	python3 tools/gcc.py
+$(B)/abi/gui.o: $(B)/sdk.h $(B)/native.a
+$(B)/assets.o: vendor/git/git vendor/git/git-remote-http
 $(B)/abi/loader.o: $(B)/sdk.h $(B)/gcc.h
 $(B)/assets.o: $(B)/gcc.h
 $(B)/assets.o: $(B)/sdk.h $(B)/mbr.bin $(B)/icons.raw
@@ -188,3 +190,7 @@ test-compositor: iso $(B)/motion-test
 	python3 tests/compositor.py
 $(B)/motion-test: tests/motion.c desktop/motion.c desktop/display.c desktop/motion.h desktop/compositor.h $(B)/transfer.inc
 	$(CC) -I. -I$(B) -O2 -ffunction-sections -fdata-sections -Wl,--gc-sections -Wall -Wextra -Werror tests/motion.c desktop/motion.c desktop/display.c -o $@
+
+$(B)/assets.o: vendor/bixie/vocab.bin
+$(B)/desktop/llm.o: CFLAGS += -msse2
+$(B)/desktop/llm.o $(B)/desktop/bixie.o: $(B)/native.a

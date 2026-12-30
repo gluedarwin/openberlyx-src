@@ -200,15 +200,16 @@ static void parse(char *s) {
     if (bytes && count < LEN(lines))
         count++;
 }
-static bool visit(const char *url) {
-    char dest[1025];
-    copy(dest, url);
-    selected = true;
-    if (!https_get(dest)) {
-        copy(status, web_status);
-        copy(entry, dest);
-        caret = strlen(entry);
-        return false;
+static int wanted;
+static bool pending_visit;
+static void received(bool ok) {
+    if (!pending_visit || !(running & (1u << WEB)))
+        return;
+    pending_visit = false;
+    dirty = true;
+    if (!ok || strlen(web_location) >= sizeof current) {
+        copy(status, ok ? "Redirect too long" : web_status);
+        return;
     }
     copy(status, web_status);
     copy(current, web_location);
@@ -220,7 +221,30 @@ static bool visit(const char *url) {
     text_rows = count;
     logline(fmt("Reader %d lines, %d links", count, link_count));
     page_start(current, CLAMP(ww, 960, 1920));
-    return true;
+    if (wanted >= 0) {
+        page = wanted;
+        return;
+    }
+    if (page >= 0 && eq(history[page], current))
+        return;
+    if (page == LEN(history) - 1) {
+        memmove(history, history + 1, sizeof history - sizeof history[0]);
+        page--;
+    }
+    page++;
+    copy(history[page], current);
+    pages = page + 1;
+}
+static void visit(const char *url, int target) {
+    if (!web_start(url, false, NULL, 0, received)) {
+        copy(status, "Another download is active");
+        return;
+    }
+    pending_visit = selected = true;
+    wanted = target;
+    copy(entry, url);
+    caret = strlen(entry);
+    copy(status, "Loading • See notifications");
 }
 void browse(const char *url) {
     scroll_reset(WEB);
@@ -249,15 +273,7 @@ void browse(const char *url) {
         }
         dest[at] = 0;
     }
-    if (!visit(dest) || (page >= 0 && eq(history[page], current)))
-        return;
-    if (page == LEN(history) - 1) {
-        memmove(history, history + 1, sizeof history - sizeof history[0]);
-        page--;
-    }
-    page++;
-    copy(history[page], current);
-    pages = page + 1;
+    visit(dest, -1);
 }
 int browser_step(int rows) {
     int old = top, end = MAX(0, count - shown);
@@ -279,17 +295,18 @@ void browser_action(int id) {
         selected = true;
         caret = strlen(entry);
     } else if (id == HOME_PAGE) {
+        pending_visit = false;
         page_close();
         styled = false;
         *current = *entry = *status = 0;
         top = count = caret = 0;
         selected = true;
     } else if (id == RELOAD && *current)
-        visit(current);
+        visit(current, page);
     else if (id == PREVIOUS || id == FORWARD) {
         int target = page + (id == PREVIOUS ? (*current ? -1 : 0) : 1);
-        if (target >= 0 && target < pages && visit(history[target]))
-            page = target;
+        if (target >= 0 && target < pages)
+            visit(history[target], target);
     } else if (id == PAGEUP || id == PAGEDOWN)
         browser_scroll(id == PAGEUP ? -shown : shown);
     else if (id >= SITE1 && id <= SITE3)

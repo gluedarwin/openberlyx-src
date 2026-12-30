@@ -5,7 +5,8 @@ wall_z: incbin "build/native/wall.deflate"
 wall_end:
 sdk_z: incbin "build/native/sdk.deflate"
 sdk_end:
-global gcc_z, gcc_end
+global gcc_z, gcc_end, gcc_prefix
+gcc_prefix: incbin "build/native/gcc.deflate"
 gcc_z: incbin "build/native/gcc.lz4"
 gcc_end:
 align 16
@@ -41,3 +42,13 @@ align 16
 global dosu_elf, dosu_end
 dosu_elf: incbin "build/dosu"
 dosu_end:
+align 16
+global bixie_vocab
+bixie_vocab: incbin "vendor/bixie/vocab.bin"
+
+align 16
+global git_src, git_end, http_src, http_end
+git_src: incbin "vendor/git/git"
+git_end:
+http_src: incbin "vendor/git/git-remote-http"
+http_end:

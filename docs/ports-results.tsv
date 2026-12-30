@@ -103,4 +103,4 @@ audio/lame	Alpine musl ELF	lame	Smoke passed	Exit 0, 3.100-r5; libc.musl-x86_64.
 audio/wavpack	Alpine musl ELF	wavpack	Smoke passed	Exit 0, 5.8.1-r0; libc.musl-x86_64.so.1,libwavpack.so.1
 audio/moc	pkgsrc source		Install failed	audio/moc needs a custom build system
 audio/ncmpcpp	pkgsrc source		Install failed	audio/ncmpcpp needs a custom build system
-multimedia/mpv	pkgsrc source		Install failed	expected 1 to 40 C or C++ sources
+multimedia/mpv	OB musl ELF	mpv	Smoke passed	mpv 0.36.0 and FFmpeg 6.1.3 in OB

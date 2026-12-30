@@ -49,12 +49,21 @@ def simple(token):
 
 def port_path(token):
     name = token.split("/")[-1]
+    if token in ("luma","devel/luma"):
+        return "devel/luma"
+    if name==token and simple(name):
+        record=receipt(name)
+        if record and record[0]=="lua/"+name:
+            return record[0]
     if name in PORTS:
         path = PORTS[name][0]
         if token not in (path, name):
             raise ValueError("use " + path)
         return path
     if token == name and simple(name):
+        local = [path for path in runtime_packages() if path.endswith("/"+name)]
+        if len(local)==1:
+            return local[0]
         matches = []
         with open(ROOT+"catalog.tsv","rb") as catalog:
             suffix = ("/"+name).encode()
@@ -78,7 +87,7 @@ def receipt(name):
         path, version, deps, items = read(PREFIX+"."+name).decode().splitlines()
     except FileNotFoundError:
         return None
-    if (port_path(path).split("/")[-1] != name or not simple(version) or
+    if (path.count("/")!=1 or port_path(path).split("/")[-1] != name or not simple(version) or
             not all(map(simple, deps.split())) or not all(map(simple, items.split()))):
         raise ValueError("invalid receipt for " + name)
     return path, version, deps.split(), items.split()
@@ -378,8 +387,8 @@ def build(name, port, version, sources, deps, library, recipe, options=()):
         sources = ["pigz.c", "try.c"]
     if name not in PORTS:
         sources,flags=source_options(sources,version,recipe)
-    if not sources or len(sources)>40:
-        raise ValueError("expected 1 to 40 C or C++ sources")
+    if not sources:
+        raise ValueError(port+" has no root-level sources. A build recipe is required.")
     if name == "figlet":
         flags = ['-std=gnu17', '-DDEFAULTFONTDIR="/Home/.fix"', '-DDEFAULTFONTFILE="standard"', "-DTLF_FONTS"]
     if name == "pigz":
@@ -401,15 +410,23 @@ def build(name, port, version, sources, deps, library, recipe, options=()):
         libs.extend(PREFIX+item for item in items if item.endswith(".a"))
     if deps:
         flags.append("-I"+PREFIX)
-    if library:
-        for src in sources:
+    if library or len(sources) > 24:
+        objects = []
+        for i,src in enumerate(sources):
             print("  CC " + src,flush=True)
-            run("/bin/gcc" if src.endswith(".c") else "/bin/g++", "-c", *flags, src)
+            run("/bin/gcc" if src.endswith(".c") else "/bin/g++", "-c", *flags, src, "-o", "unit%d.o" % i)
+            objects.append("unit%d.o" % i)
+    if library:
         archive = "libz.a" if name=="zlib" else (name if name.startswith("lib") else "lib"+name)+".a"
-        run("/bin/ar", "rcs", archive, *(f.rsplit(".",1)[0]+".o" for f in sources))
+        for i in range(0,len(objects),24):
+            run("/bin/ar", "rcs", archive, *objects[i:i+24])
         headers = ["zlib.h","zconf.h"] if name=="zlib" else [f for f in os.listdir(".") if f.endswith(HEADERS)]
         return {f:(read(f),0o644) for f in headers+[archive]}
     compiler = "/bin/g++" if any(not f.endswith(".c") for f in sources) else "/bin/gcc"
+    if len(sources)>24:
+        # Keep both the ABI argv and the compiler driver argument list short.
+        write("objects.rsp", (" ".join(objects)+"\n").encode())
+        sources = ["-Wl,@objects.rsp"]
     run(compiler, *([] if "-g" in flags else ["-s"]), "-o", "program.out", *flags, *sources, *libs)
     binary = read("program.out")
     if not binary.startswith(b"\x7fELF\x02\x01"):
@@ -439,8 +456,11 @@ def link_runtime(port, record):
     cmd, version, libs = record
     if not simple(cmd):
         raise ValueError("invalid command name")
+    # Read only literal SDK search paths from the immutable platform file.
+    platform = read(ROOT+"mk/platform/OpenBerlyx.mk").decode()
+    dirs = re.search(r"^_OPSYS_LIB_DIRS[?]=[ \t]*(.+)$", platform, re.M)[1].split()
     for lib in libs:
-        if not any(os.path.isfile(p+lib) for p in ("/lib/", "/usr/lib/")):
+        if not any(os.path.isfile(p+"/"+lib) for p in dirs):
             raise ValueError(port+" requires "+lib)
     sdk = {"python312":"/bin/python3", "gmake":"/bin/make", "bmake":"/bin/bmake"}
     executable = sdk.get(cmd, "/usr/lib/fix/bin/"+cmd)
@@ -466,10 +486,23 @@ def install(port, mode, chain=(), library=False, options=()):
         raise ValueError("package name collision: "+port)
     if prior and chain:
         return
+    if port=="devel/luma":
+        if options or library:
+            raise ValueError("Luma is a LuaJIT source package")
+        if mode!="online":
+            return install_lua("/usr/lib/fix/luma.obfix",True)
+        tmp="/tmp/luma-"+os.urandom(5).hex()
+        try:
+            download("luma.obfix",tmp)
+            return install_lua(tmp,True)
+        finally:
+            if os.path.exists(tmp): os.unlink(tmp)
     runtime = runtime_packages().get(port)
     if runtime and mode != "online" and not library and not options:
-        print("OB native ELF (Alpine musl build): "+port, flush=True)
+        print("OB native ELF (bundled musl build): "+port, flush=True)
         return link_runtime(port, runtime)
+    if port=="multimedia/mpv":
+        raise ValueError("mpv uses Meson. Use 'fix mpv' for the bundled CLI build without source flags.")
     online = mode=="online" or name not in PORTS
     if online and mode=="offline":
         raise ValueError(port+" has no offline source")
@@ -481,7 +514,7 @@ def install(port, mode, chain=(), library=False, options=()):
         version, checks, recipe = metadata(port, online)
         requirements = [] if name in CURSES else dependencies(recipe)
         if name not in PORTS and any(key in recipe for key in
-                ("GNU_CONFIGURE=", "USE_CMAKE", "cmake/build.mk", "meson.build.mk", "USE_LIBTOOL=")):
+                ("GNU_CONFIGURE=", "USE_CMAKE", "cmake/build.mk", "meson.build.mk", "meson/build.mk", "USE_LIBTOOL=")):
             raise ValueError(port+" needs a custom build system")
         deps = []
         for path, constraint in requirements:
@@ -515,6 +548,48 @@ def check_constraint(request, version):
         raise ValueError("dependency does not satisfy "+request)
 
 
+def install_lua(filename,official=False):
+    """Build a single gui script from a Luma source archive."""
+    import json
+    with open(filename, "rb") as stream:
+        data = stream.read(LIMIT)
+    if len(data) == LIMIT:
+        raise ValueError("source package exceeds the OB file limit")
+    import _sha2
+    verified = _sha2.sha256(data).hexdigest()==read("/usr/lib/fix/luma.sha256").decode()
+    if official and not verified:
+        raise ValueError("Luma checksum mismatch")
+    package = json.loads(data.decode("utf-8"))
+    if not isinstance(package,dict) or not isinstance(package.get("modules"),dict):
+        raise ValueError("invalid Lua manifest")
+    if not all(isinstance(package.get(k),str) for k in ("name","version","main")):
+        raise ValueError("missing Lua package fields")
+    if package.get("format") != "ob-lua-1":
+        raise ValueError("unknown source format")
+    name, version = package["name"], package["version"]
+    if not simple(name) or len(name) > 40 or not simple(version) or name in PORTS:
+        raise ValueError("invalid or reserved package name or version")
+    if name=="luma" and not verified:
+        raise ValueError("use fixpkg install luma for the trusted IDE")
+    if os.path.exists("/bin/"+name) or name in {p.split("/")[-1] for p in runtime_packages()}:
+        raise ValueError("command is reserved: "+name)
+    chunks = []
+    for key, src in sorted(package["modules"].items()):
+        if not isinstance(src,str): raise ValueError("expected Lua source")
+        if not re.fullmatch(r"[A-Za-z_]\w*(\.[A-Za-z_]\w*)*", key, re.ASCII):
+            raise ValueError("invalid module name")
+        chunks.extend(['package.preload["' + key + '"] = function(...)\n', src, "\nend\n"])
+    chunks.append(package["main"])
+    bundle = "".join(chunks).encode("utf-8")
+    if b"\0" in bundle or b"\x1b" in bundle:
+        raise ValueError("only Lua source is supported")
+    if len(bundle)>=LIMIT: raise ValueError("Lua bundle too large")
+    launcher=("#!/bin/sh\nexec /bin/fixpkg --open-lua "+name+"\n").encode()
+    port="devel/luma" if verified else "lua/"+name
+    publish(name,port,version,[],{name:(launcher,0o755),name+".lua":(bundle,0o644)})
+    print("Run with "+name+" or fixpkg run "+name)
+
+
 def main(args):
     if args and args[0]=="run" and len(args)>1:
         port = port_path(args[1])
@@ -527,6 +602,10 @@ def main(args):
     mode = "online" if "--online" in args else "offline" if "--offline" in args else "auto"
     args = [a for a in args if a not in ("--online","--offline")]
     cmd = args.pop(0) if args else "help"
+    cmd = {"add":"install","rm":"remove","ls":"list","find":"search","-h":"help","--help":"help"}.get(cmd,cmd)
+    if cmd not in ("list","search","help","sync","install","remove","run","info"):
+        args.insert(0,cmd)
+        cmd="install"
     args, options = build_options(args)
     if options and (cmd!="install" or not args):
         raise ValueError("use build options with install PORT")
@@ -548,11 +627,18 @@ def main(args):
     if cmd in ("list","search"):
         q = args[0].lower() if args else ""
         seen = set()
+        if q in "devel/luma luajit ide":
+            seen.add("devel/luma")
+            print(("[+] " if receipt("luma") else "[ ] ")+"devel/luma   LuaJIT IDE (source)")
         for name,(path,desc) in PORTS.items():
             seen.add(path)
             line = path+"   "+desc
             if q in line.lower():
                 print(("[+] " if receipt(name) else "[ ] ")+line)
+        for path,(exe,version,_) in runtime_packages().items():
+            if path not in seen and q in (path+" "+exe).lower():
+                seen.add(path)
+                print(("[+] " if receipt(path.split("/")[-1]) else "[ ] ")+path+"   "+version+" (bundled)")
         for name,info in installed():
             if info[0] not in seen and q in info[0].lower():
                 print("[+] "+info[0]+"   "+info[1])
@@ -570,7 +656,9 @@ def main(args):
                         break
         return
     if cmd not in ("install","remove","sync") or (not args and cmd!="sync"):
-        print("fix list | run PORT [args] | search TERM | info NAME | install PORT... [--online|--offline] [--opt=s --define=KEY=1 --std=c11 --debug --warnings --static] | remove PORT... | sync")
+        print("fixpkg install luma   |   fixpkg install /Home/Counter.obfix")
+        print("fix mpv     fix find mpv     fix run mpv --version     fix rm mpv")
+        print("fix ls | info NAME | add NAME... | sync | install PORT --online")
         return
     if os.getuid()!=1000:
         raise ValueError("run as the desktop user")
@@ -585,6 +673,11 @@ def main(args):
             if len(names)!=1:
                 raise ValueError("one package per fix.conf line")
             token=names[0]
+        if cmd == "install" and token.endswith(".obfix"):
+            if options:
+                raise ValueError("C flags cannot be used with Lua source")
+            install_lua(token)
+            continue
         name=token.split("/")[-1]
         if cmd=="remove":
             if "/" in token and (not simple(name) or not receipt(name) or receipt(name)[0]!=token):

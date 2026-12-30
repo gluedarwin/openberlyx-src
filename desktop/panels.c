@@ -159,9 +159,7 @@ void panel_draw(int x, int y, int w, int h) {
         info(l, row + 280, w, tr("Input", "ورودی"),
              fmt("PS/2   •   %d VirtIO pointer devices", touch_devices));
     } else if (app == NETWORK) {
-        wifi_draw(l, y, w);
-        if (wifi_visible())
-            return;
+
         button(l + w - 405, y + 44, 190,
                connected ? tr("Renew lease", "تمدید") : tr("Connect", "اتصال"), RECONNECT, true);
         button(l + w - 195, y + 44, 190, tr("Disconnect", "قطع اتصال"), DISCONNECT, false);

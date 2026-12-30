@@ -78,6 +78,34 @@ with zipfile.ZipFile(ports / "payload.zip") as payload:
         if hashlib.sha256(data).hexdigest() != digest or "/"+key in images:
             raise ValueError("invalid or conflicting runtime file: "+key)
         images["/"+key] = data
+import json, ssl
+additional = Path("vendor/additional")
+luma = (additional / "luma.obfix").read_bytes()
+pin = (additional / "SHA256SUMS").read_text().split()[0]
+assert hashlib.sha256(luma).hexdigest() == pin
+images["/usr/lib/fix/luma.obfix"] = luma
+images["/usr/lib/fix/luma.sha256"] = pin.encode()
+# The IDE alone receives the extra control channel. Bind it to the exact
+# executable produced by fixpkg, never to an arbitrary user-writable filename.
+doc = json.loads(luma)
+bundle = "".join('package.preload["'+key+'"] = function(...)\n'+src+'\nend\n'
+                 for key,src in sorted(doc["modules"].items())) + doc["main"]
+(out/"luma.h").write_text("static const unsigned char luma_hash[32]={"+
+    ",".join(map(str,hashlib.sha256(bundle.encode()).digest()))+"};\n")
+roots = (out/"ca.bin").read_bytes()
+pem = []
+while roots[:2] != b"\0\0":
+    n = int.from_bytes(roots[:2],"little")
+    pem.append(ssl.DER_cert_to_PEM_cert(roots[2:2+n]))
+    roots = roots[2+n:]
+images["/etc/ssl/certs/ca-certificates.crt"]="".join(pem).encode()
+mpv = Path("vendor/mpv")
+for record in (mpv / "SHA256SUMS").read_text().splitlines():
+    digest, name = record.split()
+    data = (mpv / name).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == digest
+    images["/usr/lib/" + ("fix/bin/mpv" if name == "mpv" else name)] = data
+images["/usr/pkgsrc/mk/platform/OpenBerlyx.mk"] = Path("fix/OpenBerlyx.mk").read_bytes()
 images["/usr/lib/fix/ports.tsv"] = (ports / "ports.tsv").read_bytes()
 for f in Path("vendor/terminal").rglob("*"):
     if f.is_file():

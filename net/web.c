@@ -1,9 +1,10 @@
+#include "kernel/work.h"
 /* Single transaction client, lwIP raw API + BearSSL. No libc sockets. */
-#include "web.h"
 #include "bearssl.h"
 #include "desktop/apps.h"
 #include "lwip/dns.h"
 #include "lwip/tcp.h"
+#include "web.h"
 #include <string.h>
 
 static br_ssl_client_context client;
@@ -19,7 +20,22 @@ static char proxy[96];
 static unsigned proxy_port;
 char web_status[192];
 unsigned char web_body[8388609];
-int web_size;
+int web_size, web_total;
+static Work download;
+static char address_buffer[1025];
+static unsigned char *destination;
+static int capacity;
+static bool subresource, finished, success, cancelled;
+void web_cancel(void) {
+    cancelled = true;
+}
+static void (*callback)(bool);
+static uint64_t quantum;
+static void checkpoint(void) {
+    clock_poll();
+    if (web_busy && ticks >= quantum)
+        work_yield(&download);
+}
 bool web_busy;
 static struct tcp_pcb *socket_pcb;
 static unsigned char ring[65536];
@@ -106,13 +122,8 @@ static bool fail(const char *s) {
     return false;
 }
 static bool pump(void) {
-    static uint64_t next;
-    if (ticks > next) {
-        next = ticks + 500;
-        redraw();
-    }
-    clock_poll();
-    if (ticks >= until || !connected)
+    checkpoint();
+    if (cancelled || ticks >= until || !connected)
         return false;
     network_poll();
     if (head == tail && !ended)
@@ -198,6 +209,8 @@ static bool lookup_host(const char *target) {
     return true;
 }
 const char *dns_lookup(const char *host) {
+    if (web_busy)
+        return "HTTPS transfer in progress";
     if (!connected)
         return "No DHCP lease";
     if (!*host || strlen(host) >= 128)
@@ -273,12 +286,12 @@ static int hex(char c) {
     c |= 32;
     return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
 }
-char web_location[1025];
-static char target[1025];
+char web_location[8193];
+static char target[8193];
 static bool get(const char *host, const char *path) {
     if (!dial(host))
         return false;
-    char request[1500];
+    char request[8704];
     copy(request, "GET ");
     add(request, path);
     add(request, " HTTP/1.1\r\nHost: ");
@@ -287,7 +300,7 @@ static bool get(const char *host, const char *path) {
         "\r\nUser-Agent: OpenBerlyx/1\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n");
     if (br_sslio_write_all(&tls, request, strlen(request)) || br_sslio_flush(&tls))
         return fail(fmt("TLS failed, BearSSL %d", br_ssl_engine_last_error(&client.eng)));
-    char s[4096];
+    char s[9000];
     if (line(s, sizeof(s)) < 12)
         return fail("Incomplete HTTP response");
     logline(s);
@@ -341,7 +354,14 @@ static bool get(const char *host, const char *path) {
             char *p = s + 15;
             while (*p == ' ')
                 p++;
-            length = number(p);
+            if (*p < '0' || *p > '9')
+                return fail("Invalid length");
+            length = 0;
+            for (; *p >= '0' && *p <= '9'; p++) {
+                if (length > 100000000)
+                    return fail("Response too large");
+                length = length * 10 + *p - '0';
+            }
         }
         if (!strncmp(s, "transfer-encoding:", 18) && strstr(s, "chunked"))
             chunk = true;
@@ -350,28 +370,39 @@ static bool get(const char *host, const char *path) {
         return fail("Missing redirect location");
     if (length < 0 && !chunk)
         return fail("Unknown response length");
+    web_total = chunk ? 0 : length;
+    copy(web_status, fmt("Downloading from %s", host));
     do {
         if (chunk) {
             if (line(s, sizeof(s)) <= 0 || hex(*s) < 0)
                 return fail("Bad HTTP chunk");
             length = 0;
             for (char *p = s; hex(*p) >= 0; p++) {
-                if (length > 8388608)
+                if (length > 0x7ffffff)
                     return fail("Too large");
                 length = length * 16 + hex(*p);
             }
             if (!length)
                 break;
         }
-        if (length > 8388608 - web_size)
-            return fail("Download exceeds 8 MiB");
-        if (br_sslio_read_all(&tls, web_body + web_size, length))
-            return fail("Interrupted download");
-        web_size += length;
+        if (length > capacity - web_size)
+            return fail("Download exceeds available space");
+        while (length) {
+            if (cancelled)
+                return fail("Cancelled");
+            int take = MIN(length, 16384);
+            if (br_sslio_read_all(&tls, destination + web_size, take))
+                return fail("Interrupted download");
+            web_size += take;
+            length -= take;
+            until = ticks + 60000;
+            checkpoint();
+        }
         if (chunk && line(s, sizeof(s)) != 0)
             return fail("Bad chunk ending");
     } while (chunk);
-    web_body[web_size] = 0;
+    if (destination == web_body)
+        web_body[web_size] = 0;
     copy(web_status, fmt("HTTPS 200 • %d bytes from %s", web_size, host));
     return true;
 }
@@ -381,7 +412,7 @@ static bool once(const char *url) {
         return fail("Network disabled in Settings");
     if (!strncmp(url, "https://", 8))
         url += 8;
-    if (!*url || strlen(url) > 1024)
+    if (!*url || strlen(url) >= sizeof web_location)
         return fail("Invalid HTTPS URL");
     for (const char *p = url; *p; p++)
         if (*p <= 32 || *p == 127)
@@ -394,10 +425,9 @@ static bool once(const char *url) {
     strcopy(host, url, n + 1);
     if (strchr(host, ':') || strchr(host, '@'))
         return fail("Only HTTPS port 443 is supported");
-    web_busy = true;
     copy(web_status, fmt("Connecting to %s…", host));
     logline(web_status);
-    redraw();
+    dirty = true;
     until = ticks + 60000;
     logline("Transport: OB lwIP + BearSSL");
     bool ok = connected ? get(host, path ? path : "/") : fail("No DHCP lease");
@@ -409,17 +439,16 @@ static bool once(const char *url) {
     }
     generation++;
     logline(web_status);
-    web_busy = false;
     dirty = true;
     return ok;
 }
 
-bool page_resource(const char *url) {
+static bool page_resource(const char *url) {
     // A subresource never follows a redirect to a different origin.
     target[0] = 0;
     return once(url);
 }
-bool https_get(const char *url) {
+static bool https_get(const char *url) {
     if (!strncmp(url, "https://", 8))
         url += 8;
     if (strlen(url) >= sizeof web_location)
@@ -437,4 +466,44 @@ bool https_get(const char *url) {
         copy(web_location, target);
     }
     return fail("Too many redirects");
+}
+
+static void transfer_main(void) {
+    success = subresource ? page_resource(address_buffer) : https_get(address_buffer);
+    finished = true;
+    work_yield(&download);
+    __builtin_unreachable();
+}
+bool web_start(const char *url, bool same_origin, unsigned char *dst, int limit,
+               void (*done)(bool)) {
+    if (web_busy || !url || strlen(url) >= sizeof address_buffer || (dst && limit <= 0))
+        return false;
+    copy(address_buffer, url);
+    subresource = same_origin;
+    destination = dst ? dst : web_body;
+    capacity = dst ? limit : (int)sizeof(web_body) - 1;
+    callback = done;
+    web_busy = dirty = true;
+    cancelled = finished = false;
+    web_size = web_total = 0;
+    copy(web_status, "Starting HTTPS download");
+    work_start(&download, transfer_main);
+    return true;
+}
+void web_poll(void) {
+    if (!web_busy)
+        return;
+    static uint64_t refresh;
+    quantum = ticks + 2;
+    work_resume(&download);
+    if (ticks >= refresh) {
+        refresh = ticks + 250;
+        if (overlay == NOTIFICATIONS || overlay == BIXIE)
+            dirty = true;
+    }
+    if (finished) {
+        web_busy = false;
+        dirty = true;
+        callback(success);
+    }
 }

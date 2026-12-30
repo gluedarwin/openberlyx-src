@@ -151,31 +151,27 @@ static int resolve(const char *s) {
     }
     return id;
 }
-static void ports(const char *sub, const char *name) {
-    if (!*sub || eq(sub, "list")) {
-        for (int i = 0; i < LEN(catalog); i++)
-            say(fmt("%s  %s  %s", installed(i) >= 0 ? "[+]" : "[ ]", catalog[i].name,
-                    catalog[i].desc));
-        return;
+static char fetch_file[256];
+static int fetch_dir, fetch_tab;
+static void got_file(bool ok) {
+    const char *result = web_status;
+    if (ok && *fetch_file) {
+        if (web_size >= SIZE || strlen((char *)web_body) != (size_t)web_size)
+            result = "Expected text below 32 KiB";
+        else if (!desktop_access(fetch_dir, 3) ||
+                 create(fetch_dir, fetch_file, TEXT, (char *)web_body) < 0)
+            result = fs_error;
     }
-    for (int i = 0; i < LEN(catalog); i++)
-        if (eq(catalog[i].name, name)) {
-            if (eq(sub, "run")) {
-                run_port(i);
-                return;
-            }
-            if (eq(sub, "install") || eq(sub, "remove")) {
-                if (package(i, eq(sub, "remove")))
-                    say(fmt("%s %s", name, installed(i) >= 0 ? "installed" : "removed"));
-                else
-                    say(fs_error);
-                return;
-            }
-        }
-    say("ports list | install NAME | run NAME | remove NAME");
+    copy(notification, result);
+    if (active == fetch_tab)
+        say(result);
 }
 static void execute(char *input) {
     char *cmd = word(&input);
+    if (eq(cmd, "luma") && !luma_launcher()) {
+        say("Install Luma first with fixpkg install luma");
+        return;
+    }
     if (eq(cmd, "compositor")) {
         display_stats(say);
         return;
@@ -194,6 +190,18 @@ static void execute(char *input) {
         elf_tab = active;
         abi_command(cmd, input, elf_output);
         return;
+    }
+    if (eq(cmd, "ports")) {
+        char list[] = "list";
+        cmd = "fix";
+        if (!*input) {
+            elf_tab = active;
+            if (cli_active())
+                say("Finish the current terminal job first");
+            else
+                abi_direct(cmd, list, elf_output);
+            return;
+        }
     }
     if (eq(cmd, "commands")) {
         static const char names[] =
@@ -254,13 +262,13 @@ static void execute(char *input) {
         return;
     }
     if (eq(cmd, "get")) {
-        bool ok = https_get(a);
-        say(web_status);
-        if (ok && *b) {
-            if (web_size >= SIZE || strlen((char *)web_body) != (size_t)web_size)
-                say("Expected text below 32 KiB");
-            else if (!desktop_access(cwd, 3) || create(cwd, b, TEXT, (char *)web_body) < 0)
-                say(fs_error);
+        if (!web_start(a, false, NULL, 0, got_file))
+            say("Another download is active");
+        else {
+            copy(fetch_file, b);
+            fetch_dir = cwd;
+            fetch_tab = active;
+            say("Transfer started • See notifications");
         }
         return;
     }
@@ -272,7 +280,7 @@ static void execute(char *input) {
         say("web host/path    dns host    screenshot    beep");
         say("ls  pwd  cd  mkdir  touch  cat  echo  cp  mv  rm  edit  theropoda  clear  history");
         say("fetch  date  time  df  free  obtop  taskmng  net  lang en|fa  ports  settings  files");
-        say("fix list   fix install PORT   python3   cc   make");
+        say("bixie   fix ls   fix mpv   python3   cc   make");
         say("store  install  reboot  poweroff     F2 Terminal     Ctrl+S Save");
     } else if (eq(cmd, "clear"))
         count = 0;
@@ -299,9 +307,7 @@ static void execute(char *input) {
         if (eq(a, "fa") || eq(a, "en"))
             layout(eq(a, "fa"));
         say(keyboard_is_persian() ? "FA" : "EN");
-    } else if (eq(cmd, "ports"))
-        ports(a, b);
-    else if (eq(cmd, "bixie"))
+    } else if (eq(cmd, "bixie"))
         bixie_open();
     else if (eq(cmd, "files"))
         open_app(FILES);
@@ -533,6 +539,8 @@ void shell_draw(int x, int y, int w, int h) {
     label(x + 141, y + 29, NORMAL, 0xc0ccde, "x86_64     /     Type help for commands");
     center(x + w - 99, y + 29, NORMAL, 0x74e4c9, fmt("Session  %d / %d", active + 1, total));
     int row = y + 67;
+    if (owns_elf() && video_draw(x, y + 44, w, h - 44))
+        return;
     if (owns_elf() && tty_raw()) {
         tty_draw(x + 24, row, w - 48);
         return;

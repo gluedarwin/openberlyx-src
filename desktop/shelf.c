@@ -1,3 +1,4 @@
+#include "abi/abi.h"
 #include "desktop/apps.h"
 #include "desktop/compositor.h"
 #include "web.h"
@@ -139,8 +140,11 @@ static void bubble(int x, int y, int w, int h) {
     hit(x, y, w, h, PICK);
 }
 static int match_app(int i) {
-    if (i == SCRIPT - 1 + LEN(catalog))
+    if (!i)
         return contains("Bixie", query) ? BIXIE : 0;
+    if (i == 1)
+        return luma_launcher() && contains("Luma", query) ? LUMA : 0;
+    i--;
     int j = i - (SCRIPT - 1), aid = i < 10 ? i : i + 2;
     if (j >= 0 && installed(j) < 0)
         return 0;
@@ -150,6 +154,13 @@ static int match_app(int i) {
     return j < 0 ? aid : SHOW_PORT + j;
 }
 static void app_icon(int id, int x, int y, int size) {
+    if (id == LUMA) {
+        roundbox(x, y, size, size, size / 4, 0x2441bc);
+        roundbox(x + size / 4, y + size / 4, size / 6, size / 2, size / 15, WHITE);
+        roundbox(x + size / 4, y + size * 3 / 5, size / 2, size / 6, size / 15, WHITE);
+        roundbox(x + size * 3 / 5, y + size / 5, size / 5, size / 5, size / 10, 0xffd344);
+        return;
+    }
     if (id == BIXIE) {
         icon(29, x, y, size);
         return;
@@ -179,7 +190,7 @@ static void launcher(void) {
     int docs = 0, app_count = 0;
     for (int k = FIRST; k < SLOTS && !docs; k++)
         docs = user_document(k);
-    for (int k = 1; k < SCRIPT + LEN(catalog); k++)
+    for (int k = 0; k < SCRIPT + LEN(catalog); k++)
         if (match_app(k))
             app_count++;
     int ideal = 254 + 111 * ((app_count + 4) / 5) + (docs ? (collapsed ? 39 : 123) : 0);
@@ -199,7 +210,7 @@ static void launcher(void) {
         hit(x + w - 80, y + 22, 56, 52, CLEAR_QUERY);
     }
     int list[SCRIPT + LEN(catalog)], n = 0;
-    for (int i = 1; i < SCRIPT + LEN(catalog); i++) {
+    for (int i = 0; i < SCRIPT + LEN(catalog); i++) {
         int id = match_app(i);
         if (id)
             list[n++] = id;
@@ -464,7 +475,7 @@ void shelf(void) {
     Color chip = prefs.dark ? 0x3c4043 : 0xe2edff;
     roundbox(t - 193, y + 12, 40, 40, 20, overlay == NOTIFICATIONS ? selected() : chip);
     symbol(SYMBOL_BELL, t - 184, y + 21, 22, ink);
-    if (*notification && !quiet)
+    if ((*notification || web_busy) && !quiet)
         roundbox(t - 166, y + 16, 10, 10, 5, emphasis());
     if (quiet)
         box(t - 182, y + 31, 18, 2, chip);
@@ -503,7 +514,18 @@ void shell_overlay(void) {
         popup_save();
     shell_popup();
     menubar();
-    if (overlay == NOTIFICATIONS && !*notification) {
+    if (overlay == NOTIFICATIONS && web_busy) {
+        int x = width - 440, y = height - 200 - (*notification ? 120 : 0);
+        bubble(x, y, 428, 120);
+        cut(x + 24, y + 34, 380, BOLD, ink, web_status);
+        cut(x + 24, y + 70, 380, NORMAL, muted,
+            web_total ? fmt("%d / %d KiB   •   %d%%", web_size / 1024, web_total / 1024,
+                            (int)((uint64_t)web_size * 100 / web_total))
+                      : fmt("%d KiB received", web_size / 1024));
+        roundbox(x + 24, y + 90, 380, 5, 2, stroke);
+        if (web_total && web_size)
+            roundbox(x + 24, y + 90, (int)((uint64_t)380 * web_size / web_total), 5, 2, accent);
+    } else if (overlay == NOTIFICATIONS && !*notification) {
         bubble(width - 440, height - 196, 428, 120);
         center(width - 226, height - 130, BODY, muted, tr("No notifications", "اعلانی نیست"));
     }
@@ -666,7 +688,7 @@ bool ui_key(int act, const char *s) {
     }
     if (overlay == LAUNCH) {
         int list[SCRIPT + LEN(catalog)], n = 0;
-        for (int i = 1; i < SCRIPT + LEN(catalog); i++) {
+        for (int i = 0; i < SCRIPT + LEN(catalog); i++) {
             int id = match_app(i);
             if (id)
                 list[n++] = id;

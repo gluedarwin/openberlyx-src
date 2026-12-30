@@ -1,0 +1,12 @@
+[binaries]
+c='musl-gcc'
+pkg-config='pkg-config'
+ar='ar'
+strip='strip'
+[host_machine]
+system='linux'
+cpu_family='x86_64'
+cpu='x86_64'
+endian='little'
+[properties]
+needs_exe_wrapper=true

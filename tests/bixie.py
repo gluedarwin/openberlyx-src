@@ -1,70 +1,57 @@
-"""OB guest smoke test. BIXIE_TEST_MODEL=1 additionally runs an installed model."""
-
+"""Run Bixie on OB. Optionally supply the pinned checkpoint as offline boot data."""
 import os
-import socket
-import sys
 import time
 from pathlib import Path
-
 from boot import boot, setup
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/bixie"))
-from bridge import Bridge, thread
-
-local, remote = socket.socketpair()
-bridge = Bridge(local)
-events = []
-
-
-def record(line):
-    events.append(line)
-    Bridge.send(bridge, line)
-
-
-bridge.send = record
-thread(bridge.run)
-devices = [
-    "-fw_cfg",
-    "name=opt/ob/bixie,string=1",
-    "-chardev",
-    f"socket,id=bixie,fd={remote.fileno()}",
-    "-device",
-    "isa-serial,index=1,chardev=bixie",
-]
-with boot(None, devices=devices, pass_fds=(remote.fileno(),)) as vm:
-    remote.close()
+model = os.environ.get("BIXIE_CHECKPOINT")
+devices = ["-m", "2048", "-audiodev", "none,id=audio", "-device", "AC97,audiodev=audio"]
+if model:
+    devices.extend(["-device", f"loader,file={Path(model).resolve()},addr=0x40000000,force-raw=on"])
+with boot(None, devices=devices) as vm:
     setup(vm)
-    vm.expect("Bixie local link ready")
-    vm.key("meta_l")
-    time.sleep(0.75)
-    vm.type("bixie")
-    vm.expect("Open Bixie", 8)
-    time.sleep(0.6)
-    vm.type("network status")
-    vm.expect("Bixie desktop response", 8)
+    print(vm.log(), flush=True)
+    vm.key("meta_l", "b")
+    vm.expect("Open Bixie", 5)
+    time.sleep(.75)
     vm.key("esc")
-    time.sleep(0.4)
-    bridge.send("WAKE")
-    vm.wait(lambda: vm.log().count("Open Bixie") >= 2, 6)
-    bridge.send("HEARD open files")
-    vm.expect("Open Files", 5)
+    time.sleep(.5)
+    vm.key("meta_l")
+    time.sleep(.75)
+    vm.type("bixie")
+    vm.wait(lambda: vm.log().count("Open Bixie") >= 2, 8)
+    time.sleep(.65)
+    vm.key("esc")
+    time.sleep(.4)
     vm.key("f2")
     vm.expect("Open Terminal")
-    time.sleep(0.8)
+    time.sleep(.75)
     vm.type("bixie")
     vm.wait(lambda: vm.log().count("Open Bixie") >= 3, 8)
     vm.key("esc")
-    time.sleep(0.5)
-    vm.click(95, 1045)
+    time.sleep(.55)
+    vm.type("/bin/bixie")
     vm.wait(lambda: vm.log().count("Open Bixie") >= 4, 8)
-    if os.getenv("BIXIE_TEST_MODEL"):
-        vm.click(1066, 534)
-        vm.click(1153, 623 + 44 * bridge.current)
-        vm.wait(lambda: "DONE Model selected" in events, 90)
+    vm.key("esc")
+    time.sleep(.55)
+    vm.click(95,1045)
+    vm.wait(lambda: vm.log().count("Open Bixie") >= 5, 8)
+    print("PASS Super+B, launcher, terminal, /bin/bixie and shelf", flush=True)
+    vm.expect("Bixie native model memory ready", 5)
+    if model:
+        vm.expect("Verified and ready", 150)
+        time.sleep(.8)
         vm.type("What is the capital of France")
-        vm.expect("Bixie completion received", 45)
-        reply = "".join(s[5:] for s in events if s.startswith("TEXT "))
-        assert reply.strip(), events
-        print("Local model reply:", reply[:120])
+        vm.expect("Bixie completion received", 450)
+        time.sleep(1.2)
+        vm.screen().save("build/reply.png")
+        print("PASS guest model generation, see build/reply.png", flush=True)
+    vm.type("network status")
+    vm.expect("Bixie desktop response", 8)
+    time.sleep(.6)
+    vm.click(1142,948)
+    vm.expect("Bixie microphone enabled",8)
+    vm.click(1142,948)
+    vm.expect("Bixie microphone off",8)
     assert "fault" not in vm.log().lower()
-    print("PASS launcher, local controls, wake event, terminal and shelf")
+    print("PASS native control and microphone on/off")

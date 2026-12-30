@@ -75,7 +75,8 @@ const char *app_name(int id) {
                                            {"Chin", "چین"},
                                            {"Nevis", "نویس"},
                                            {"Neshoon", "نشون"},
-                                           {"Vizi", "ویزی"}};
+                                           {"Vizi", "ویزی"},
+                                           {"Luma", "لوما"}};
     return names[id][!!prefs.farsi];
 }
 void notice(const char *msg) {
@@ -223,6 +224,7 @@ static void window(void) {
     case NEVIS:
     case NESHOON:
     case VIZI:
+    case LUMA:
     case SCRIPT:
     case STORE:
         gui_draw(x, y, w, h);
@@ -460,13 +462,6 @@ void redraw(void) {
         }
     }
     opening = false;
-    if (web_busy) {
-        glass(0, 0, width, height, 0, 0x101828, 95);
-        roundbox(width / 2 - 320, height / 2 - 65, 640, 130, 26, bg);
-        center(width / 2, height / 2 - 4, BODY, ink, web_status);
-        center(width / 2, height / 2 + 34, NORMAL, muted,
-               fmt("HTTPS    •    %d bytes received", web_size));
-    }
     input_buffer();
     filters();
     widgets_end();
@@ -722,6 +717,7 @@ void wheel(int amount) {
     case NEVIS:
     case NESHOON:
     case VIZI:
+    case LUMA:
     case SCRIPT:
     case STORE:
         gui_wheel(window, amount);
@@ -857,7 +853,9 @@ void desktop_start(void) {
         clock_poll();
         input_poll();
         usb_poll();
+        web_poll();
         abi_poll();
+        luma_poll();
         page_poll();
         if (ticks != last) {
             network_poll();

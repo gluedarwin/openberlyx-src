@@ -22,7 +22,7 @@ static int visible[39], visible_count;
 extern int entity(char **, char *);
 extern void resolve_url(const char *, char *);
 extern void page_ready(int, int);
-extern bool page_resource(const char *);
+
 extern void web_bitmap(int, int, int, int, int, int, int, int, const Color *);
 extern const char *document_url(void);
 bool page_restricted(void) {
@@ -82,12 +82,7 @@ long page_call(Frame *r) {
         if (!same_origin(dest) || web_busy || requests >= 9)
             return -1;
         requests++;
-        Task *caller = task;
-        bool ok = page_resource(dest);
-        task = caller;
-        if (!ok || web_size < 1 || web_size > 2097152 || (U)web_size > c)
-            return -1;
-        return to_user(b, web_body, web_size) ? -14 : web_size;
+        return fetch_user(dest, b, c, true);
     case BITMAP:
         if (photo_count == WEB_IMAGES || b < 1 || b > 960 || c < 1 || c > 768 ||
             b * c > (unsigned)(WEB_PIXELS - pixel_count))

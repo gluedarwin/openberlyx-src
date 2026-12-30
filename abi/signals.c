@@ -48,8 +48,8 @@ int notify_task(Task *t, int n) {
     if (handler == 1 || (!handler && (n == 17 || n == 18 || n == 23 || n == 28)))
         return 0;
     t->pending |= bit(n);
-    if (!(t->mask & bit(n)) &&
-        (t->state == TASK_SLEEP || t->state == TASK_INPUT || t->state == TASK_RETRY)) {
+    if (!(t->mask & bit(n)) && (t->state == TASK_SLEEP || t->state == TASK_INPUT ||
+                                t->state == TASK_RETRY || t->state == TASK_FUTEX)) {
         t->state = TASK_RUN;
         t->regs.ax = -4;
         t->deadline = 0;

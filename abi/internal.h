@@ -10,13 +10,14 @@ typedef struct {
         flags, sp, ss;
 } Frame;
 enum {
-    STACK_TOP = 0x7fff0000, STACK_MAX = 8 * 1024 * 1024,
+    STACK_TOP = 0x7fff0000,
+    STACK_MAX = 8 * 1024 * 1024,
     PAGE = 4096,
     PT_COUNT = 128,
     PROCESSES = 8,
     FD_COUNT = 64,
     MAX_IMAGES = 4096,
-    USER_MIB = 224,
+    USER_MIB = 208,
     PATH_MAX_OB = 384
 };
 typedef struct {
@@ -29,7 +30,19 @@ typedef struct {
     U pos;
     const Image *image;
 } File;
-enum { TASK_EXIT, TASK_RUN, TASK_INPUT, TASK_UI, TASK_SLEEP, TASK_RETRY, TASK_ZOMBIE, TASK_VFORK };
+enum {
+    TASK_EXIT,
+    TASK_RUN,
+    TASK_INPUT,
+    TASK_UI,
+    TASK_SLEEP,
+    TASK_RETRY,
+    TASK_ZOMBIE,
+    TASK_VFORK,
+    TASK_WEB,
+    TASK_FUTEX,
+    TASK_DONE
+};
 typedef struct {
     unsigned uid, gid, groups[32];
     int ngroups, pgid, sid, nice, policy, priority, ioprio, root, uts, mnt;
@@ -40,9 +53,22 @@ typedef struct {
     int cmdlen;
     U started, user_cycles;
 } Domain;
+// The address space, descriptors, dispositions and process credentials stay
+// in Task. Only per-thread registers and blocking state change on dispatch.
+enum { THREADS = 24 };
+typedef struct {
+    Frame regs;
+    byte fp[512] __attribute__((aligned(16)));
+    U fs, gs, mask, child_tid, robust, wake, deadline, prior_mask, alt[3], futex;
+    int state, tid, rendezvous;
+    bool suspended;
+} Thread;
 typedef struct Task {
     U table[PT_COUNT][512] __attribute__((aligned(4096)));
     int ntables;
+    Thread threads[THREADS];
+    int active_thread, workers;
+    U futex;
     U signals[64][4], mask, umask, pending, alt[3];
     U fs, gs, brk, brk_base, hint, wake, stack_low;
     Frame regs;
@@ -65,6 +91,7 @@ int tty_control(U, U);
 bool tty_write(byte);
 bool console_input(const Task *t);
 unsigned user_free_kib(void);
+long fetch_user(const char *, U, U, bool);
 extern Task *task, processes[PROCESSES];
 void socket_drop(File *f);
 int socket_create(U, U, U);
@@ -74,6 +101,9 @@ long socket_call(File *, Frame *);
 int fork_memory(Task *parent, Task *child);
 void move_task(Task *dest, Task *src);
 long process_call(Frame *r);
+long thread_futex(Frame *r, U realtime);
+int thread_id(void);
+void thread_exit(int status);
 int notify_task(Task *t, int n);
 void deliver_signal(int fault, U addr);
 long signal_call(Frame *r);

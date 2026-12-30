@@ -5,6 +5,7 @@ from pathlib import Path
 import posixpath
 import struct
 import tarfile
+import zlib
 
 root = Path("vendor/gcc")
 out = Path("build/native")
@@ -46,16 +47,22 @@ for path, target in sorted(links.items()):
     if target in files:
         aliases.append((virtual(path), virtual(target)))
 
+# Dense prefix for boot-area headroom, fast LZ4 for the bulk of GCC.
+prefix = min(48 << 20, len(payload)//2)
+dense = zlib.compress(payload[:prefix], 7)[2:-4]
+(out / "gcc.deflate").write_bytes(dense)
+total = len(payload)
+del payload[:prefix]
 codec = c.CDLL("liblz4.so.1")
 src = (c.c_char * len(payload)).from_buffer(payload)
 cap = codec.LZ4_compressBound(len(src))
 result = c.create_string_buffer(cap)
-size = codec.LZ4_compress_HC(src, result, len(src), cap, 4)
+size = codec.LZ4_compress_HC(src, result, len(src), cap, 11)
 if size <= 0:
     raise ValueError("cannot compress GCC image")
 (out / "gcc.lz4").write_bytes(result.raw[:size])
 (out / "gcc.h").write_text(
-    f"#define GCC_BYTES {len(src)}\n"
+    f"#define GCC_BYTES {total}\n#define GCC_PREFIX {prefix}\n"
     "static const char *const gcc_aliases[][2] = {\n" +
     "".join(f'    {{"{a}", "{b}"}},\n' for a,b in aliases) + "};\n")
 print("GCC", len(files), "files,", len(aliases), "aliases,", len(src), "->", size)

@@ -30,6 +30,12 @@ The product archive includes license notices. Its matching source archive is pro
 
 ## Bixie
 
-The app icon is a vector recreation of the supplied dotted orb. The offline helper runs separately from the kernel. Model weights and speech data download separately. See [Bixie](BIXIE.md) for upstream model links and local names. tools/bixie/catalog.json pins revisions and the SHA-256 of each file. Vosk's small English US model 0.15 is listed under Apache 2.0 at https://alphacephei.com/vosk/models. llama-cpp-python and llama.cpp use the MIT license. NumPy uses the BSD license. The tokenizer and Vosk API retain their Apache 2.0 licenses. The speaker uses the system eSpeak executable when available.
+The icon adapts the supplied dotted orb. The FloatLM 190M token vocabulary and merge tables are converted from the Apache-2.0 tokenizer at the revision in tools/bixie/catalog.json. See vendor/bixie/LICENSE. Model weights download separately.
 
-The OHCI USB network path implements RNDIS and legacy Apple USB Ethernet wire formats. Protocol references include the Microsoft Remote NDIS specification, QEMU's usb-net device and the ipheth driver interface definitions.
+## Luma and Git
+
+Luma was adapted from the supplied Luma-Native source modules and integration patch. The [package branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs) carries the source. The IDE uses the OB widget library under its BSD 3-Clause license. Git 2.56.1 and the HTTP transport were built for the guest with the included vendor/git scripts. See vendor/git/GIT-COPYING. The release source archive includes the original Git sources.
+
+## Media
+
+The mpv 0.36.0 port includes two OB output backends and a limited FFmpeg 6.1.3 build. See vendor/mpv for copyright, licenses, upstream digests, enabled features and the additional shared library inventory. The release's OpenBerlyx-Media-Git-Sources.zip contains the corresponding mpv, FFmpeg, libass and Git archives. The OB platform variables in fix/OpenBerlyx.mk derive from the NetBSD pkgsrc Minix.mk revision 1.11.

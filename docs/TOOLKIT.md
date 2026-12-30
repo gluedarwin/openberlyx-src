@@ -17,4 +17,4 @@ Rows divide free width and columns divide free height. Specify width or height o
 
 Use ui.label, ui.button, ui.entry, ui.toggle, ui.slider, ui.progress, ui.icon, ui.space or ui.canvas. For custom drawing use ui.box, ui.text and ui.measure in the canvas render callback. Use clicked, changed, activate, key and pointer callbacks for interaction. Tab moves focus. Enter activates a focused button. Text editing follows UTF-8 code point boundaries and uses the desktop font renderer.
 
-The channel accepts 512 drawing commands per frame and 119 UTF-8 bytes per text command. The demo and Store are in gui/demo.lua and gui/store.lua. LuaJIT FFI is disabled. Code must yield to the display through ui.run. Run trusted scripts only.
+The channel accepts 1,024 drawing commands per frame and 119 UTF-8 bytes per text command. The demo and Store are in gui/demo.lua and gui/store.lua. LuaJIT FFI is disabled. Code must yield to the display through ui.run. Run trusted scripts only.

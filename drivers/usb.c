@@ -13,6 +13,7 @@ typedef struct {
 typedef struct {
     u8 addr, slow, mps, configuration, kind, iface, in, out, packet, tx, rx;
     uint16_t vid, pid;
+    u8 mac_string, data_if, alternate;
 } Device;
 static volatile u32 *hc;
 static volatile u32 hcca[64] __attribute__((aligned(256)));

@@ -88,12 +88,15 @@ const Image *image_get(const char *s) {
 }
 #include "gcc.h"
 #include "sdk.h"
-extern byte gcc_z[], gcc_end[];
+extern byte gcc_z[], gcc_end[], gcc_prefix[];
+static bool expand(void *, U, const byte *, U);
 static byte compiler[GCC_BYTES];
 // Decode the raw LZ4 block emitted by tools/gcc.py, checking both bounds.
 static bool compiler_image(void) {
     const byte *p = gcc_z, *end = gcc_end;
-    byte *dst = compiler, *limit = compiler + sizeof compiler;
+    if (!expand(compiler, GCC_PREFIX, gcc_prefix, gcc_z - gcc_prefix))
+        return false;
+    byte *dst = compiler + GCC_PREFIX, *limit = compiler + sizeof compiler;
     while (p < end) {
         unsigned token = *p++;
         for (int match = 0; match < 2; match++) {
@@ -102,7 +105,7 @@ static bool compiler_image(void) {
                 if (end - p < 2)
                     return false;
                 offset = p[0] + 256 * p[1];
-                if (!offset || offset > dst - compiler)
+                if (!offset || offset > dst - (compiler + GCC_PREFIX))
                     return false;
                 p += 2;
             }
@@ -172,6 +175,11 @@ void images_init(void) {
     attach("/bin/drive", drive_elf, drive_end);
     extern byte dosu_elf[], dosu_end[];
     attach("/bin/dosu", dosu_elf, dosu_end);
+    extern const byte git_src[], git_end[], http_src[], http_end[];
+    attach("/bin/git", git_src, git_end);
+    attach("/bin/git-upload-pack", git_src, git_end);
+    attach("/bin/git-remote-https", http_src, http_end);
+    attach("/bin/git-remote-http", http_src, http_end);
     if (!expand(wallpaper, sizeof wallpaper, wall_z, wall_end - wall_z) ||
         !expand(sdk, sizeof sdk, sdk_z, sdk_end - sdk_z)) {
         logline("Damaged SDK image");
@@ -216,7 +224,7 @@ typedef struct {
 } Loaded;
 static int load(const Image *img, U base, Loaded *l) {
     // User-installed packages can store one bounded raw DEFLATE stream.
-    static byte packed[TEMP_SIZE];
+    static byte packed[4 * 1024 * 1024];
     Image unpacked;
     if (img->size > 8 && !memcmp(img->data, "OBZ1", 4)) {
         uint32_t len;
@@ -278,6 +286,8 @@ int spawn(Task *t, const Image *img, char **args, int argc, int dir, void (*out)
         "HOME=/Home",
         "PYTHONHOME=/usr",
         "PYTHONDONTWRITEBYTECODE=1",
+        "GIT_TERMINAL_PROMPT=0",
+        "GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt",
         "CC=gcc",
         "CXX=g++",
         "C_INCLUDE_PATH=/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/include",

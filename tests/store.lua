@@ -42,7 +42,7 @@ send(1,0,0)
 local count=0
 for page=1,30 do
   for i=0,3 do
-    if count==119 then break end
+    if count==82 then break end
     local x,y=110+i%2*510,150+math.floor(i/2)*232
     local before=icons
     click(x,y)
@@ -59,5 +59,5 @@ local total,online=0,0
 for path in pairs(runtime) do assert(seen[path]==31,path);total=total+1 end
 for path,id in pairs(seen) do if id==30 then online=online+1 end end
 for _,path in ipairs({"games/nudoku","games/moon-buggy","editors/hexedit"}) do assert(seen[path]==31,path) end
-assert(total==70 and online==32)
+assert(total==71 and online==1 and seen["devel/luma"]==31)
 print('PASS',count,'Store detail dialogs and install requests')

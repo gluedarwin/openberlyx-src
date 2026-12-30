@@ -140,8 +140,7 @@ void bixie_draw(void);
 void bixie_scroll(int);
 void bixie_key(int, const char *);
 bool bixie_action(int);
-bool wifi_visible(void);
-void wifi_draw(int,int,int);
+
 bool ui_action(int);
 bool ui_key(int, const char *);
 void ui_slide(int x, bool down);
