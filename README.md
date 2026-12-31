@@ -1,5 +1,11 @@
 # OpenBerlyx additional packages
 
+## BerlyxOffice
+
+[Source and installation](misc/berlyxoffice) · [Download files](dist/berlyxoffice)
+
+Install the native Rust suite from the Store or run `fix install berlyxoffice` on an updated OpenBerlyx system. Start it with `berlyxoffice`. The package contains documents, spreadsheets, presentations, database, notebook and PDF tools. Use `fix info berlyxoffice` to inspect its receipt. See [the license](misc/berlyxoffice/LICENSE) and [third-party notices](misc/berlyxoffice/THIRD-PARTY-NOTICES.md).
+
 ## Luma
 
 Luma is a LuaJIT IDE for [OpenBerlyx](https://github.com/gluedarwin/openberlyx-src). Use an image with Luma support. The IDE installs as a separate app and opens the Counter example on first launch.

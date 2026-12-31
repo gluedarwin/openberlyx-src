@@ -1,0 +1,72 @@
+[package]
+name = "berlyxoffice"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "BerlyxOffice for the OpenBerlyx x86-64 user ABI"
+
+[[bin]]
+name = "berlyxoffice"
+path = "../crates/apex-app/src/berlyx.rs"
+
+[features]
+default = ["openberlyx"]
+openberlyx = []
+# ApexDesk Empresa: business licenses and the features they unlock (batch
+# processing, document control, check before sharing, bank reconciliation,
+# company templates, signing circuits, inventory, the automation API). Its
+# sources aren't public; the public build turns it off.
+empresa = ["apex-io/empresa"]
+# FFmpeg as a component loaded while running, tried before the system's
+# decoders. Off: the system's decoders play videos and sounds.
+ffmpeg = []
+# pdfium (from tools/pdfium-fetch.sh) loaded while running to draw pages,
+# for comparing ApexDesk's own renderer against it (render_cmp). A
+# development tool: the installers build without it.
+pdfium = ["dep:pdfium-render"]
+
+[dependencies]
+apex-sheet.workspace = true
+apex-doc.workspace = true
+apex-slides.workspace = true
+apex-io.workspace = true
+apex-pdf.workspace = true
+apex-sign.workspace = true
+sha2 = "0.10"
+getrandom = "0.3"
+apex-spell.workspace = true
+apex-i18n.workspace = true
+apex-tui = { workspace = true, features = ["openberlyx"] }
+# Get Data (its network and database clients are default features).
+apex-query.workspace = true
+apex-db.workspace = true
+apex-vba.workspace = true
+egui = { version = "=0.36.2" }
+# Picture decoding (already used by other dependencies).
+png = "0.18.1"
+zune-jpeg = "0.5.15"
+weezl = "0.1.12"
+image-webp = "0.2.4"
+# QR codes (Insert > QR code); no image or SVG output, we draw them.
+qrcode = { version = "0.14.1", default-features = false }
+# Patterns to redact in PDFs (apex-doc and apex-sheet already use it).
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+# Font line metrics (egui already uses it).
+skrifa = { version = "0.44.0", default-features = false, features = ["std"] }
+# Column widths of the command line's tables (apex-tui already uses it).
+unicode-width = "0.2"
+# MCP messages (JSON-RPC); already built for the MySQL client.
+serde_json = "1"
+# PDF pages drawn by pdfium (the `pdfium` feature), a library loaded while
+# running (no linking, no image crate).
+pdfium-render = { version = "0.9.4", default-features = false, features = ["pdfium_latest"], optional = true }
+# GStreamer on Linux (videos and sounds of presentations), and FFmpeg with
+# the `ffmpeg` feature: system libraries loaded while running, their few
+# functions declared by hand.
+libloading = "0.8"
+libc = "0.2"
+corosensei = "=0.3.4"
+
+[dev-dependencies]
+rusqlite = { version = "0.40", features = ["bundled"] }
