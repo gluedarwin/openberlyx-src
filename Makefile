@@ -4,7 +4,7 @@ CFLAGS := -std=gnu11 -ffreestanding -O2 -Wall -Wextra -nostdlib -fno-stack-prote
 D := $(B)/deps
 CFLAGS += -Inet -I$(D)/lwip-2.2.1/src/include -I$(D)/bearssl-0.6/inc
 C := $(wildcard abi/*.c) $(wildcard net/*.c) kernel/kernel.c kernel/runtime.c drivers/keyboard.c drivers/input.c drivers/usb.c drivers/audio.c drivers/net.c filesystem/store.c shell/native.c $(wildcard desktop/*.c)
-C += kernel/virtual.c
+C += kernel/virtual.c kernel/arena.c
 O := $(B)/multiboot.o $(B)/boot.o $(B)/assets.o $(B)/gate.o $(C:%.c=$(B)/%.o)
 .PHONY: all iso run test clean kernel
 all: iso
@@ -12,7 +12,7 @@ iso: build/openberlyx-native.iso
 kernel: $(B)/multiboot.elf
 build/openberlyx-native.iso: $(B)/kernel.bin $(B)/cd.bin tools/iso.py
 	python3 tools/iso.py
-$(B)/cd.bin: boot/cd.asm | $(B)
+$(B)/cd.bin: boot/cd.asm boot/ram.inc | $(B)
 	nasm -f bin $< -o $@
 $(B)/kernel.bin: $(B)/kernel.elf
 	objcopy -O binary $< $@
@@ -50,7 +50,7 @@ $(B)/assets.o: vendor/git/git vendor/git/git-remote-http
 $(B)/abi/loader.o: $(B)/sdk.h $(B)/gcc.h
 $(B)/assets.o: $(B)/gcc.h
 $(B)/assets.o: $(B)/sdk.h $(B)/mbr.bin $(B)/icons.raw
-$(B)/mbr.bin: boot/disk.asm | $(B)
+$(B)/mbr.bin: boot/disk.asm boot/ram.inc | $(B)
 	nasm -f bin $< -o $@
 $(B)/wall.raw: desktop/assets/wall.svg | $(B)
 	rsvg-convert -w 1920 -h 1080 $< -o $(B)/wall.png
@@ -194,3 +194,13 @@ $(B)/motion-test: tests/motion.c desktop/motion.c desktop/display.c desktop/moti
 $(B)/assets.o: vendor/bixie/vocab.bin
 $(B)/desktop/llm.o: CFLAGS += -msse2
 $(B)/desktop/llm.o $(B)/desktop/bixie.o: $(B)/native.a
+
+$(B)/assets.o: vendor/voice/obvoice
+$(B)/desktop/qwen.o: CFLAGS += -msse2 -ffp-contract=off
+$(B)/desktop/voice.o $(B)/drivers/usb.o: $(B)/native.a
+
+.PHONY: test-radio
+test-radio: $(B)/native.a
+	@set -e; for test in ncm station tether; do \
+	$(CC) -I. -I$(D)/bearssl-0.6/inc -Wall -Wextra -Werror -no-pie -ffunction-sections -Wl,--gc-sections tests/$$test.c $(B)/native.a -o $(B)/test-$$test; \
+	$(B)/test-$$test; done

@@ -156,7 +156,7 @@ static int64_t stamp(struct date t) {
     return (n + t.day - 1) * 86400LL + t.hour * 3600 + t.minute * 60 + t.second;
 }
 void clock_init(void) {
-    ram_mb = 16 + ((cmos(0x35) << 8) | cmos(0x34)) / 16;
+    ram_mb = high_ram_mb() + 16 + ((cmos(0x35) << 8) | cmos(0x34)) / 16;
     // Calibrate the timestamp counter against PIT channel 2 over 20 ms.
     uint8_t old = inb(0x61);
     outb(0x61, old & ~3);

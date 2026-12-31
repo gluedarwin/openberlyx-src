@@ -91,6 +91,8 @@ void browser_scroll(int amount);
 void editor_key(int act, const char *s);
 void dialog_draw(void);
 void panel_draw(int x, int y, int w, int h);
+void radio_cancel(void);
+bool radio_key(int,const char *);
 void panel_action(int action);
 void redraw(void);
 void minimize(void);

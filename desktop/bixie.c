@@ -3,6 +3,7 @@
 #include "desktop/apps.h"
 #include "desktop/compositor.h"
 #include "desktop/llm.h"
+#include "desktop/qwen.h"
 #include "kernel/work.h"
 #include "vendor/bixie/weights.h"
 #include "voice.h"
@@ -17,12 +18,23 @@ enum {
     TIME_NOW,
     NET_INFO,
     OPEN_FILES,
+    TALK,
+    ENGLISH,
     CHOOSE = BIXIE + 20,
 };
 static char input[381], prompt[381], answer[8192], status[160] = "Desktop controls • Offline";
 static int caret, offset;
 static bool models, busy, ready, downloading, stop, verify_model;
 static unsigned char *arena;
+extern void *model_region(uint64_t, uint64_t);
+static int selected, loaded = -1, first_model;
+static unsigned char *regions[7];
+static const char *model_name(int i) {
+    return i ? qwen[i - 1].label : "Bixie 190M";
+}
+static uint64_t model_size(int i) {
+    return i ? qwen[i - 1].bytes : MODEL_BYTES;
+}
 static Work cpu;
 static uint64_t deadline;
 static bool checkpoint(void) {
@@ -36,14 +48,16 @@ static void compute(void) {
         br_sha256_context sha;
         unsigned char actual[32];
         br_sha256_init(&sha);
-        for (int i = 0; i < MODEL_BYTES; i += 32768) {
-            br_sha256_update(&sha, arena + i, MIN(32768, MODEL_BYTES - i));
+        uint64_t size = model_size(selected);
+        for (uint64_t i = 0; i < size; i += 32768) {
+            br_sha256_update(&sha, arena + i, MIN(32768ULL, size - i));
             if (checkpoint())
                 break;
         }
         br_sha256_out(&sha, actual);
-        ready = !stop && !memcmp(actual, digest, 32);
-        copy(status, ready  ? "Bixie 190M • Verified and ready"
+        ready = !stop && !memcmp(actual, selected ? qwen[selected - 1].sha : digest, 32);
+        loaded = ready ? selected : -1;
+        copy(status, ready  ? fmt("%s • Verified and ready", model_name(selected))
                      : stop ? "Stopped"
                             : "Model checksum mismatch");
         logline(status);
@@ -51,8 +65,19 @@ static void compute(void) {
         if (ready)
             models = false;
     } else {
-        generate((const uint16_t *)arena, prompt, answer, sizeof answer, checkpoint);
-        copy(status, stop ? "Stopped" : "Bixie 190M • Local reply");
+        if (selected) {
+            if (!qwen_reply(qwen + selected - 1, arena, prompt, answer, sizeof answer,
+                            checkpoint) &&
+                !stop) {
+                copy(status, "Decoder error");
+                busy = false;
+                dirty = true;
+                work_yield(&cpu);
+                __builtin_unreachable();
+            }
+        } else
+            generate((const uint16_t *)arena, prompt, answer, sizeof answer, checkpoint);
+        copy(status, stop ? "Stopped" : fmt("%s • Local reply", model_name(selected)));
         if (!stop) {
             logline("Bixie completion received");
             if (!*answer)
@@ -70,62 +95,58 @@ static void start_cpu(bool verify) {
     verify_model = verify;
     busy = true;
     stop = false;
-    copy(status, verify ? "Verifying Bixie 190M…" : "Bixie 190M • Thinking…");
+    copy(status, fmt("%s • %s", model_name(selected), verify ? "Verifying…" : "Thinking…"));
     work_start(&cpu, compute);
 }
 static void downloaded(bool ok) {
     downloading = busy = false;
-    if (stop || !ok || web_size != MODEL_BYTES) {
+    if (stop || !ok || (uint64_t)web_size != model_size(selected)) {
         copy(status, stop ? "Download cancelled" : ok ? "Incomplete model" : web_status);
         copy(notification, status);
         return;
     }
     start_cpu(true);
 }
-static void download_model(void) {
-    if (!arena) {
-        copy(status, "Need 1.5 GiB of usable low RAM");
+static void download_model(int id) {
+    if (!regions[id]) {
+        copy(status, "Insufficient continuous RAM for this model");
         return;
     }
-    if (ready) {
+    if (loaded == id && ready) {
         models = false;
         return;
     }
-    if (!web_start(CHECKPOINT_URL, false, arena, MODEL_BYTES, downloaded)) {
+    if (!web_start(id ? qwen[id - 1].url : CHECKPOINT_URL, false, regions[id], model_size(id),
+                   downloaded)) {
         copy(status, "Another download is active");
         return;
     }
+    ready = false;
+    loaded = -1;
+    selected = id;
+    arena = regions[id];
     stop = false;
     busy = downloading = true;
     copy(status, "Downloading • See notifications");
 }
 void bixie_init(void) {
-    // Memory above 1 GiB is outside OB's kernel and its user page pool.
-    // Only use a range that firmware declares entirely usable.
-    struct __attribute__((packed)) range {
-        uint64_t base, len;
-        uint32_t type;
-    } map[128];
-    int n = fw("etc/e820", map, sizeof map);
-    uint64_t base = 0x40000000, end = base + MODEL_BYTES + 12 * 1024 * 1024;
-    bool usable = false;
-    for (unsigned i = 0; i < n / sizeof(map[0]); i++) {
-        uint64_t a = map[i].base, b = a + map[i].len;
-        if (map[i].type == 1 && a <= base && b >= end)
-            usable = true;
-        if (map[i].type != 1 && a < end && b > base) {
-            usable = false;
-            break;
-        }
+    regions[0] = model_region(0x40000000, MODEL_BYTES + (12 << 20));
+    voice_init(model_region(0x59000000, 72 << 20));
+    if (!regions[0])
+        return;
+    logline("Bixie native model memory ready");
+    for (int i = 1; i <= 6; i++) {
+        uint64_t addr = i == 1 ? 0x40000000ULL : i == 2 ? 0x60000000ULL : 0x100000000ULL;
+        regions[i] = model_region(addr, qwen_space(qwen + i - 1));
+        if (regions[i])
+            logline(fmt("%s memory available", model_name(i)));
     }
-    if (usable && ram_mb >= 1536) {
-        arena = (unsigned char *)base;
-        logline("Bixie native model memory ready");
-        // Optional offline boot media can prepopulate this region. Treat it
-        // as untrusted until the same complete hash as HTTPS has passed.
-        if (*(const uint64_t *)arena == 2 * HEAD - 8)
-            start_cpu(true);
-    }
+    char id[4] = {0};
+    if (fw("opt/ob/model", id, sizeof id) == 1 && *id >= '1' && *id <= '6' && regions[*id - '0'])
+        selected = *id - '0';
+    arena = regions[selected];
+    if (selected || *(const uint64_t *)arena == 2 * HEAD - 8)
+        start_cpu(true);
 }
 void bixie_poll(void) {
     voice_poll();
@@ -175,7 +196,8 @@ static void submit(const char *text, bool spoken) {
     for (int i = 0; i < n; i++)
         if (q[i] >= 'A' && q[i] <= 'Z')
             q[i] += 32;
-    if (eq(q, "what time is it") || eq(q, "time") || eq(q, "date") || eq(q, "what is the date")) {
+    if (eq(q, "what time") || eq(q, "tell me the time") || eq(q, "what time is it") ||
+        eq(q, "time") || eq(q, "date") || eq(q, "what is the date")) {
         local_response(fmt("%s   •   %s", date_str(), time_str(false)), spoken);
         return;
     }
@@ -206,6 +228,8 @@ static void submit(const char *text, bool spoken) {
         if (!count)
             add(answer, " is empty.");
         copy(status, "OpenBerlyx");
+        if (spoken)
+            speech(answer);
         return;
     }
     if (!strncmp(q, "read ", 5)) {
@@ -240,6 +264,8 @@ static void submit(const char *text, bool spoken) {
             if (eq(target, apps[i].name)) {
                 overlay = 0;
                 prompt[0] = 0;
+                if (spoken)
+                    speech(fmt("Opening %s", target));
                 open_app(apps[i].id);
                 return;
             }
@@ -247,13 +273,24 @@ static void submit(const char *text, bool spoken) {
     if (!ready) {
         copy(input, prompt);
         caret = strlen(input);
-        models = true;
-        copy(status, "Download Bixie 190M to answer questions");
+        models = !spoken;
+        copy(status, "Choose a local model to answer questions");
         return;
     }
     start_cpu(false);
 }
+void bixie_heard(const char *text) {
+    if (setup || modal || busy || !*text)
+        return;
+    bixie_open();
+    submit(text, true);
+}
 void bixie_scroll(int rows) {
+    if (models) {
+        first_model = CLAMP(first_model - rows, 0, 3);
+        dirty = true;
+        return;
+    }
     offset = MAX(0, offset - rows);
     dirty = true;
 }
@@ -265,8 +302,13 @@ void bixie_key(int act, const char *s) {
             overlay = 0;
         return;
     }
-    if (models)
+    if (models) {
+        if (act == UP || act == PAGE_UP)
+            bixie_scroll(1);
+        if (act == DOWN || act == PAGE_DOWN)
+            bixie_scroll(-1);
         return;
+    }
     if (act == ENTER)
         submit(input, false);
     else if (act == UP || act == PAGE_UP)
@@ -298,6 +340,11 @@ bool bixie_action(int id) {
     } else if (id == MIC) {
         voice_toggle();
         copy(status, voice_status());
+    } else if (id == TALK && !busy) {
+        voice_talk();
+        copy(status, audio_ready() ? voice_pack_status() : voice_status());
+    } else if (id == ENGLISH && !busy) {
+        voice_download();
     } else if (id == CLEAR_CHAT && !busy) {
         prompt[0] = input[0] = answer[0] = 0;
         offset = caret = 0;
@@ -309,8 +356,10 @@ bool bixie_action(int id) {
         submit("Network status", false);
     else if (id == OPEN_FILES)
         submit("Open files", false);
-    else if (id == CHOOSE && !busy)
-        download_model();
+    else if (id >= CHOOSE && id < CHOOSE + 7 && !busy)
+        download_model(id - CHOOSE);
+    else if (id == CHOOSE + 8)
+        first_model = first_model ? 0 : 3;
     dirty = true;
     return true;
 }
@@ -370,26 +419,34 @@ void bixie_draw(void) {
     hit(x, y, w, h, BIXIE + 19);
     icon(29, x + 23, y + 20, 32);
     label(x + 66, y + 43, TITLE, WHITE, "Bixie");
-    pill(x + w - 267, y + 16, 147, models ? "Back to chat" : "Bixie 190M", MODELS);
+    pill(x + w - 267, y + 16, 147, models ? "Back to chat" : model_name(selected), MODELS);
     symbol(SYMBOL_EXPAND, x + w - 146, y + 28, 16, 0xb5c6de);
     symbol(SYMBOL_CLOSE, x + w - 50, y + 25, 22, WHITE);
     hit(x + w - 65, y + 13, 48, 46, QUIT_CHAT);
     center(x + w - 90, y + 44, TITLE, WHITE, "+");
     hit(x + w - 111, y + 13, 43, 46, CLEAR_CHAT);
     if (models) {
-        label(x + 30, y + 98, BOLD, 0xa5c8ea, "Local model   /   This session");
-        roundbox(x + 20, y + 120, w - 40, 94, 22, 0x233854);
-        label(x + 38, y + 158, BOLD, WHITE, "Bixie 190M");
-        label(x + 38, y + 188, NORMAL, 0xb9c6d8, "381 MB   •   English text completion");
-        pill(x + w - 170, y + 146, 130,
-             ready  ? "Use"
-             : busy ? "Stop"
-                    : "Download",
-             busy ? SEND : CHOOSE);
-        label(x + 30, y + 266, NORMAL, 0xc5d9ed, "Runs on the OB CPU. Requires 1.5 GiB RAM.");
-        label(x + 30, y + 297, NORMAL, 0xc5d9ed, "Weights are cleared on restart.");
-        cut(x + 30, y + h - 44, w - 60, NORMAL, 0x94dbff,
-            downloading ? fmt("Downloaded %d of 381 MB", web_size / 1000000) : status);
+        label(x + 32, y + 98, BOLD, 0xa5c8ea, "Local models   /   This session");
+        pill(x + w - 144, y + 72, 116, first_model ? "Smaller" : "Larger", CHOOSE + 8);
+        for (int r = 0; r < 4; r++) {
+            int id = first_model + r, cy = y + 120 + r * 60;
+            roundbox(x + 20, cy, w - 40, 54, 18, id == loaded ? 0x284560 : 0x202d42);
+            label(x + 38, cy + 33, BOLD, WHITE, model_name(id));
+            label(x + 203, cy + 33, NORMAL, 0xb9c6d8,
+                  fmt("%d MB", (int)(model_size(id) / 1000000)));
+            bool current = busy && selected == id;
+            pill(x + w - 170, cy + 8, 130,
+                 current        ? "Stop"
+                 : id == loaded ? "Use"
+                 : regions[id]  ? "Download"
+                                : "Low RAM",
+                 current ? SEND : CHOOSE + id);
+        }
+        pill(x + 20, y + 371, w - 40, voice_pack_status(), ENGLISH);
+        cut(x + 30, y + 449, w - 60, NORMAL, 0x94dbff,
+            downloading ? fmt("%s • %d of %d MB", model_name(selected), (int)(web_size / 1000000),
+                              (int)(model_size(selected) / 1000000))
+                        : status);
         return;
     }
     if (!*prompt && !*answer && !busy) {
@@ -408,24 +465,26 @@ void bixie_draw(void) {
         response(x + 34, y + 171, w - 68, (h - 270) / 27);
     }
     if (!bixie_listening())
-        cut(x + 32, foot - 18, w - 260, NORMAL, 0x82ddf0, status);
+        cut(x + 32, foot - 18, w - 60, NORMAL, 0x82ddf0,
+            voice_transfer() ? voice_pack_status() : status);
     if (bixie_listening())
         cut(x + 30, foot - 18, w - 60, NORMAL, 0xb3c8e0, voice_status());
     roundbox(x + 21, foot, w - 42, 57, 29, 0x293447);
     int start = 0;
     char ch = input[caret];
     input[caret] = 0;
-    while (string_width(BODY, input + start) > w - 222) {
+    while (string_width(BODY, input + start) > w - 296) {
         start++;
         while ((input[start] & 192) == 128)
             start++;
     }
     int dx = string_width(BODY, input + start);
     input[caret] = ch;
-    cut(x + 42, foot + 36, w - 212, BODY, *input ? WHITE : 0xa9b8cc,
+    cut(x + 42, foot + 36, w - 286, BODY, *input ? WHITE : 0xa9b8cc,
         *input ? input + start : "Ask Bixie");
     if (!busy)
         box(x + 40 + dx, foot + 18, 2, 22, 0x79d9ff);
+    pill(x + w - 227, foot + 9, 66, "Talk", TALK);
     pill(x + w - 153, foot + 9, 66, bixie_listening() ? "Mute" : "Mic", MIC);
     roundbox(x + w - 75, foot + 6, 45, 45, 23, 0x74e0f2);
     if (busy)

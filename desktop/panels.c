@@ -1,6 +1,73 @@
 #include "desktop/apps.h"
 #include "desktop/compositor.h"
 
+#include "drivers/wlan.h"
+#include <string.h>
+enum { SCAN_WIFI = 390, RADIO_PREV, RADIO_NEXT, RADIO_BACK, RADIO_JOIN, RADIO_ROW = 400 };
+static int chosen = -1, first, passpos;
+static char pass[64];
+void radio_cancel(void) {
+    memset(pass, 0, sizeof pass);
+    chosen = -1;
+    passpos = 0;
+}
+static void join(void) {
+    if (chosen >= 0)
+        wlan_join(chosen, pass);
+    radio_cancel();
+}
+bool radio_key(int act, const char *text) {
+    if (chosen < 0 || !wlan_present())
+        return false;
+    if (act == ESC)
+        radio_cancel();
+    else if (act == ENTER)
+        join();
+    else
+        text_input(pass, &passpos, sizeof pass, act, text);
+    return true;
+}
+static void radio_draw(int x, int y, int w) {
+    if (!wlan_present()) {
+        radio_cancel();
+        return;
+    }
+    if (chosen >= 0) {
+        label(x, y + 12, BOLD, ink, wlan_name(chosen));
+        label(x, y + 67, NORMAL, muted, "WPA2 Personal   /   Password");
+        char mask[65];
+        int n = MIN((int)strlen(pass), 32);
+        memset(mask, '*', n);
+        mask[n] = '|';
+        mask[n + 1] = 0;
+        roundbox(x, y + 90, w, 64, 16, 0x25364e);
+        cut(x + 16, y + 130, w - 32, BODY, WHITE, mask);
+        button(x, y + 196, 164, "Cancel", RADIO_BACK, false);
+        button(x + 180, y + 196, 164, "Join", RADIO_JOIN, true);
+        return;
+    }
+    int count = wlan_count();
+    first = CLAMP(first, 0, MAX(0, count - 4));
+    cut(x, y + 12, w - 168, BOLD, ink, wlan_status());
+    button(x + w - 145, y - 18, 145, "Scan", SCAN_WIFI, true);
+    for (int j = 0; j < 4 && first + j < count; j++) {
+        int i = first + j, top = y + 48 + j * 54;
+        roundbox(x, top, w, 49, 15, over(x, top, w, 49) ? 0x354968 : 0x28384e);
+        cut(x + 18, top + 32, w - 256, NORMAL, WHITE, wlan_name(i));
+        label(x + w - 226, top + 32, NORMAL, 0xc7ddf2,
+              wlan_security(i) == 1 ? "WPA2"
+              : wlan_security(i)    ? "Unsupported"
+                                    : "Open");
+        label(x + w - 98, top + 32, NORMAL, 0xc7ddf2, fmt("%d dBm", wlan_signal(i)));
+        hit(x, top, w, 49, RADIO_ROW + i);
+    }
+    if (count > 4) {
+        button(x, y + 272, 106, "Prev", RADIO_PREV, false);
+        button(x + 116, y + 272, 106, "Next", RADIO_NEXT, false);
+    }
+    if (connected)
+        label(x + w - 196, y + 307, NORMAL, GREEN, address);
+}
 static int tab;
 static bool confirm, busy, first_boot;
 static int install_tab;
@@ -163,6 +230,10 @@ void panel_draw(int x, int y, int w, int h) {
         button(l + w - 405, y + 44, 190,
                connected ? tr("Renew lease", "تمدید") : tr("Connect", "اتصال"), RECONNECT, true);
         button(l + w - 195, y + 44, 190, tr("Disconnect", "قطع اتصال"), DISCONNECT, false);
+        if (wlan_present()) {
+            radio_draw(l, row, w);
+            return;
+        }
         info(l, row, w, tr("Service", "سرویس"),
              fmt("%s    /    DHCP    /    %s", usb_network(NULL) ? usb_network(NULL) : "Ethernet",
                  network_service()));
@@ -220,6 +291,40 @@ void panel_draw(int x, int y, int w, int h) {
     }
 }
 void panel_action(int action) {
+    if (app == NETWORK && wlan_present()) {
+        if (action == SCAN_WIFI || action == RECONNECT) {
+            prefs.offline = false;
+            radio_cancel();
+            first = 0;
+            wlan_scan();
+            return;
+        }
+        if (action == RADIO_PREV) {
+            first = MAX(0, first - 4);
+            return;
+        }
+        if (action == RADIO_NEXT) {
+            first += 4;
+            return;
+        }
+        if (action == RADIO_BACK) {
+            radio_cancel();
+            return;
+        }
+        if (action == RADIO_JOIN) {
+            join();
+            return;
+        }
+        if (action >= RADIO_ROW && action < RADIO_ROW + wlan_count()) {
+            radio_cancel();
+            chosen = action - RADIO_ROW;
+            if (wlan_security(chosen) != 1)
+                join();
+            return;
+        }
+        if (action == DISCONNECT)
+            radio_cancel();
+    }
     if (app == INSTALLER && action >= INSTALL_DISK && action <= INSTALL_SRC + 1) {
         confirm = false;
         if (action <= INSTALL_APPS)

@@ -13,7 +13,7 @@ typedef struct {
 typedef struct {
     u8 addr, slow, mps, configuration, kind, iface, in, out, packet, tx, rx;
     uint16_t vid, pid;
-    u8 mac_string, data_if, alternate;
+    u8 mac_string, data_if, alternate, caps;
 } Device;
 static volatile u32 *hc;
 static volatile u32 hcca[64] __attribute__((aligned(256)));
@@ -162,7 +162,7 @@ static void input_device(Device *d) {
     if (inputs_count > 1)
         hid[inputs_count - 2].ed.next = DMA(&h->ed);
 }
-static void enumerate(int port) {
+static void enumerate(int port, bool network_only) {
     Device *d = devices + port;
     hc[21 + port] = 16;
     delay(55);
@@ -170,7 +170,7 @@ static void enumerate(int port) {
         return;
     d->slow = !!(hc[21 + port] & 512);
     d->mps = 8;
-    u8 desc[512];
+    u8 desc[4096];
     if (request(d, 128, 6, 256, 0, desc, 8) != 8)
         return;
     d->mps = desc[7];
@@ -189,15 +189,17 @@ static void enumerate(int port) {
         if (request(d, 128, 6, 512 + index, 0, desc, 9) != 9)
             continue;
         int length = desc[2] + 256 * desc[3];
-        if (length >= 9 && length <= 512 &&
+        if (length >= 9 && length <= 4096 &&
             request(d, 128, 6, 512 + index, 0, desc, length) == length &&
             tether_config(d, desc, length))
             return;
     }
+    if (network_only)
+        return;
     if (request(d, 128, 6, 512, 0, desc, 9) != 9)
         return;
     int n = desc[2] + 256 * desc[3];
-    if (n < 9 || n > 512 || request(d, 128, 6, 512, 0, desc, n) != n)
+    if (n < 9 || n > 4096 || request(d, 128, 6, 512, 0, desc, n) != n)
         return;
     d->configuration = desc[5];
     for (int i = 0; i + 2 <= n;) {
@@ -233,6 +235,16 @@ static void enumerate(int port) {
         input_device(d);
     }
 }
+static int root_ports;
+static unsigned root_present;
+static void periodic(void) {
+    receive_ed.next = inputs_count ? DMA(&hid[0].ed) : 0;
+    for (int i = 0; i < 32; i++)
+        hcca[i] = uplink ? DMA(&receive_ed) : receive_ed.next;
+    barrier();
+    if (inputs_count || uplink)
+        hc[1] |= 4;
+}
 void usb_init(void) {
     for (int i = 0; i < 32; i++)
         if ((pci(i, 8) >> 8) == 0x0c0310) {
@@ -255,16 +267,52 @@ void usb_init(void) {
     hc[1] = 128;
     hc[20] = 65536;
     delay(25);
-    int ports = MIN(8u, hc[18] & 255u);
-    for (int i = 0; i < ports; i++)
-        if (hc[21 + i] & 1)
-            enumerate(i);
-    if (inputs_count || uplink) {
-        receive_ed.next = inputs_count ? DMA(&hid[0].ed) : 0;
-        for (int i = 0; i < 32; i++)
-            hcca[i] = uplink ? DMA(&receive_ed) : DMA(&hid[0].ed);
-        barrier();
-        hc[1] |= 4;
+    root_ports = MIN(8u, hc[18] & 255u);
+    for (int i = 0; i < root_ports; i++) {
+        if (hc[21 + i] & 1) {
+            root_present |= 1u << i;
+            enumerate(i, false);
+        }
+        hc[21 + i] = 1u << 16;
+    }
+    periodic();
+}
+static void hotplug(void) {
+    static uint64_t poll_at;
+    if (ticks < poll_at)
+        return;
+    poll_at = ticks + 350;
+    for (int i = 0; i < root_ports; i++) {
+        u32 port = hc[21 + i], mask = 1u << i;
+        if (!(port & 0x10000) && !!(port & 1) == !!(root_present & mask))
+            continue;
+        hc[21 + i] = 0x10000;
+        if (port & 1)
+            root_present |= mask;
+        else
+            root_present &= ~mask;
+        Device *d = devices + i;
+        // Existing HID and disk descriptors are owned by their own queues.
+        if (d == disk || d->kind == 1 || d->kind == 2)
+            continue;
+        bool was = d == uplink;
+        if (was) {
+            hc[1] &= ~4u;
+            delay(3);
+            radio_reset();
+            uplink = NULL;
+            packets.count = used = 0;
+            periodic();
+        }
+        memset(d, 0, sizeof *d);
+        if ((port & 1) && !uplink) {
+            delay(60);
+            enumerate(i, true);
+            if (d == uplink)
+                periodic();
+        }
+        if (was || d == uplink)
+            network_usb_changed();
     }
 }
 static const u8 keys[128] = {
@@ -294,6 +342,8 @@ static void keyboard(u8 *old, u8 *data) {
 void usb_poll(void) {
     if (!hc)
         return;
+    hotplug();
+    apple_poll();
     for (int i = 0; i < inputs_count; i++) {
         struct hid *h = hid + i;
         Td *td = h->td + h->slot;

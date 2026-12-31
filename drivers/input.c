@@ -49,7 +49,7 @@ static int axis(uintptr_t cfg, int code) {
 }
 static void tablet_init(int slot) {
     uintptr_t common = 0, notify = 0, cfg = 0;
-    uint32_t step = 0;
+    uint32_t step = 0, notify_size = 0;
     enable_pci(slot);
     int next = pci(slot, 0x34) & 252;
     for (int k = 0; k < 48 && next >= 0x40; k++) {
@@ -61,14 +61,26 @@ static void tablet_init(int slot) {
         unsigned bar = pci(slot, off + 4) & 255;
         if (bar > 5)
             continue;
-        uint32_t addr = pci(slot, 16 + bar * 4);
-        if (!addr || (addr & 1) || ((addr & 4) && pci(slot, 20 + bar * 4)))
+        uint32_t low = pci(slot, 16 + bar * 4);
+        if ((low & 1) || ((low & 4) && bar == 5))
             continue;
-        uintptr_t a = (addr & ~15u) + pci(slot, off + 8);
+        uint64_t base = low & ~15u;
+        if (low & 4)
+            base |= (uint64_t)pci(slot, 20 + bar * 4) << 32;
+        unsigned kind = cap >> 24, size = pci(slot, off + 12);
+        if (!base || kind == 3 || kind > 4 || !kind || size < (kind == 1 ? 56u : kind == 4 ? 16u : 2u))
+            continue;
+        uint64_t address = base + pci(slot, off + 8);
+        if (address < base)
+            continue;
+        uintptr_t a = device_window(address, size);
+        if (!a)
+            continue;
         if ((cap >> 24) == 1)
             common = a;
         if ((cap >> 24) == 2) {
             notify = a;
+            notify_size = size;
             step = pci(slot, off + 16);
         }
         if ((cap >> 24) == 4)
@@ -107,7 +119,9 @@ static void tablet_init(int slot) {
     R32(common, 44) = 0;
     R32(common, 48) = (uintptr_t)&d->used;
     R32(common, 52) = 0;
-    d->notify = notify + step * R16(common, 30);
+    uint64_t delta = (uint64_t)step * R16(common, 30);
+    if (delta + 2 > notify_size) return;
+    d->notify = notify + delta;
     for (int i = 0; i < Q; i++) {
         d->desc[i].addr = (uintptr_t)&d->events[i];
         d->desc[i].len = 8;

@@ -1,4 +1,4 @@
-// Opt-in speaker-dependent acoustic templates, 8 kHz mono. Audio never
+// Opt-in speaker-dependent acoustic templates, 16 kHz mono. Audio never
 // leaves OB. Template matches can only open the assistant.
 #include "voice.h"
 #include "desktop/apps.h"
@@ -14,8 +14,15 @@ typedef struct {
 static Pattern train[3], sample;
 static int trained, silent, noise = 60;
 static bool listening;
-static char script[512];
-static int speech_pos, remaining, phoneme, phase;
+static bool recording, recognizing, speaking, loading, unpacking, english_ready;
+static int16_t phrase[240000];
+static int samples, quiet;
+static uint64_t timeout;
+static uint8_t *package_data;
+static const char *pack_status = "Download English • 29 MB";
+static const char *feedback;
+static void listen_request(void);
+
 static uint64_t inhibit;
 static const char *instructions[] = {
     "Say “Bixie” to train 1 of 3", "Say “Hey Bixie” to train 2 of 3",
@@ -26,16 +33,31 @@ bool bixie_listening(void) {
 const char *voice_status(void) {
     if (!audio_ready())
         return "No AC97 audio device";
-    return listening ? instructions[trained] : "Microphone off";
+    if (loading || unpacking)
+        return pack_status;
+    if (!listening)
+        return "Microphone off";
+    if (recognizing)
+        return "Transcribing on this device…";
+    if (speaking)
+        return "Speaking…";
+    if (recording)
+        return "Listening for your question…";
+    if (feedback)
+        return feedback;
+    return instructions[trained];
 }
 void voice_toggle(void) {
     bool enable = !listening;
     bool ok = capture_enable(enable);
     listening = ok && enable;
     if (!listening) {
-        trained = speech_pos = remaining = 0;
+        trained = samples = quiet = 0;
+        feedback = NULL;
+        recording = recognizing = speaking = false;
+        speech_stop();
+        memset(phrase, 0, sizeof phrase);
         memset(train, 0, sizeof train);
-        memset(script, 0, sizeof script);
     }
     memset(&sample, 0, sizeof sample);
     silent = 0;
@@ -113,132 +135,185 @@ static void listen_frame(const int16_t *x) {
             for (int i = 0; i < 3; i++)
                 if (distance(&sample, &train[i]) < 52) {
                     bixie_open();
-                    speech("Yes");
+                    logline("Bixie wake match");
+                    if (english_ready)
+                        listen_request();
+                    else
+                        speech("Yes");
                     break;
                 }
     }
     sample.n = silent = 0;
 }
-// Small English formant synthesizer. Each letter controls two damped
-// formants with voiced or turbulent excitation. No recorded replies.
+#include "bearssl.h"
+#include "vendor/voice/model.h"
+#include "kernel/work.h"
+#include "web.h"
+#define EN_URL                                                                                     \
+    "https://files.pythonhosted.org/packages/be/63/"                                               \
+    "e91c6c77a6af3049fd168e42cae868bad71e2248a8f7a3cfedfe50d95f6c/"                                \
+    "pocketsphinx-5.0.4-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+enum { PACK_SIZE = 29183301 };
+extern bool voice_unpack(uint8_t *, uint64_t, const uint8_t *, uint64_t);
+extern void voice_mount(const char *, const uint8_t *, uint64_t);
+static Work installer;
+static void install_english(void) {
+    uint8_t hash[32];
+    br_sha256_context sha;
+    br_sha256_init(&sha);
+    for (int pos = 0; pos < PACK_SIZE; pos += 131072) {
+        br_sha256_update(&sha, package_data + pos, MIN(131072, PACK_SIZE - pos));
+        work_yield(&installer);
+    }
+    br_sha256_out(&sha, hash);
+    pack_status = "English data failed verification";
+    if (!memcmp(hash, pack_digest, 32)) {
+        uint8_t *data = package_data + (32 << 20);
+        unsigned offset = 0;
+        for (int i = 0; i < LEN(files_en); i++) {
+            const typeof(*files_en) *f = files_en + i;
+            if (f->offset + f->size > PACK_SIZE || offset + f->expanded > (40 << 20) ||
+                !voice_unpack(data + offset, f->expanded, package_data + f->offset, f->size))
+                goto out;
+            offset += f->expanded;
+            work_yield(&installer);
+        }
+        for (int i = 0; i < LEN(files_en); i++) {
+            voice_mount(files_en[i].name, data, files_en[i].expanded);
+            data += files_en[i].expanded;
+        }
+        english_ready = true;
+        pack_status = "English voice ready";
+    }
+out:
+    logline(pack_status);
+    copy(notification, pack_status);
+    dirty = true;
+    unpacking = false;
+    work_yield(&installer);
+    __builtin_unreachable();
+}
+static void install(void) {
+    unpacking = true;
+    pack_status = "Verifying English data…";
+    work_start(&installer, install_english);
+}
+void voice_init(void *data) {
+    package_data = data;
+    if (data && !memcmp(data, "PK\003\004", 4))
+        install();
+}
+static void downloaded(bool ok) {
+    loading = false;
+    if (ok && web_size == PACK_SIZE)
+        install();
+    else
+        pack_status = "Download failed • Retry English";
+}
+void voice_download(void) {
+    if (!package_data) {
+        pack_status = "Voice needs 1.5 GiB RAM";
+        return;
+    }
+    if (english_ready || loading || unpacking)
+        return;
+    if (!web_start(EN_URL, false, package_data, PACK_SIZE, downloaded)) {
+        pack_status = "Transfer busy • Retry English";
+        return;
+    }
+    pack_status = "Downloading English…";
+    loading = true;
+}
+bool voice_transfer(void) {
+    return loading || unpacking;
+}
+const char *voice_pack_status(void) {
+    return pack_status;
+}
 void speech(const char *text) {
-    if (!listening || !sound_level)
+    if (listening && !recognizing && !recording && !speaking)
+        speaking = speech_say(text);
+}
+static void listen_request(void) {
+    samples = quiet = sample.n = silent = 0;
+    feedback = NULL;
+    recording = true;
+    timeout = ticks + 7000;
+    dirty = true;
+}
+void voice_talk(void) {
+    if (!audio_ready())
         return;
-    copy(script, text);
-    speech_pos = remaining = phase = 0;
-}
-static int oscillator(int f, int age) {
-    int p = (f * age % 48000) / 100;
-    return (p < 240 ? p - 120 : 360 - p) * MAX(0, 380 - age);
-}
-static int next_sound(void) {
-    unsigned char c = script[speech_pos++];
-    if (!c)
-        return 0;
-    c |= 32;
-    if (c == 't' && script[speech_pos] == 'h') {
-        speech_pos++;
-        return 'z';
-    }
-    if (c == 's' && script[speech_pos] == 'h') {
-        speech_pos++;
-        return 'x';
-    }
-    if (c == 'o' && script[speech_pos] == 'o') {
-        speech_pos++;
-        return 'u';
-    }
-    if (c == 'e' && script[speech_pos] == 'e') {
-        speech_pos++;
-        return 'i';
-    }
-    if (c == 'c')
-        return script[speech_pos] == 'e' || script[speech_pos] == 'i' ? 's' : 'k';
-    if (c == 'y')
-        return 'i';
-    return c;
-}
-static void play(void) {
-    if (!script[0] || !audio_space())
+    if (!english_ready) {
+        voice_download();
         return;
-    int16_t pcm[1920];
-    static unsigned seed = 17;
-    for (int i = 0; i < 960; i++) {
-        if (!remaining) {
-            phoneme = next_sound();
-            if (!phoneme) {
-                script[0] = 0;
-                speech_pos = 0;
-                break;
-            }
-            remaining = phoneme == ' ' ? 2800 : strchr("aeiou", phoneme) ? 5850 : 3350;
-        }
-        int a = 400, b = 1350, value = 0;
-        switch (phoneme) {
-        case 'a':
-            a = 760;
-            b = 1250;
-            break;
-        case 'e':
-            a = 530;
-            b = 1840;
-            break;
-        case 'i':
-            a = 300;
-            b = 2250;
-            break;
-        case 'o':
-            a = 480;
-            b = 850;
-            break;
-        case 'u':
-            a = 310;
-            b = 780;
-            break;
-        case 'r':
-            a = 450;
-            b = 1140;
-            break;
-        case 'n':
-        case 'm':
-            a = 240;
-            b = 980;
-            break;
-        case 'l':
-            a = 350;
-            b = 1200;
-            break;
-        case 'w':
-            a = 290;
-            b = 650;
-            break;
-        default:
-            break;
-        }
-        seed = seed * 1664525 + 1013904223;
-        if (phoneme >= 'a' && phoneme <= 'z') {
-            if (strchr("fsthkpxz", phoneme)) {
-                value = ((int)(seed >> 16) - 32768) / 10;
-                if (strchr("ktp", phoneme) && remaining > 620)
-                    value = 0;
-            } else
-                value = (oscillator(a, phase) * 2 + oscillator(b, phase)) / 11;
-        }
-        value = value * MIN(320, remaining) / 320;
-        pcm[i * 2] = pcm[i * 2 + 1] = value;
-        phase = (phase + 1) % 380;
-        remaining--;
     }
-    if (script[0])
-        audio_write(pcm, sizeof pcm, sound_level);
-    inhibit = ticks + 350;
+    if (!listening)
+        voice_toggle();
+    if (!listening || recognizing || speaking)
+        return;
+    if (recording)
+        timeout = ticks;
+    else
+        listen_request();
+}
+static void finish(void) {
+    recording = false;
+    dirty = true;
+    if (samples >= 3200) {
+        recognizing = speech_recognize(phrase, samples);
+        if (!recognizing)
+            feedback = "Unable to start recognition";
+    } else
+        feedback = "No speech heard • Try Talk";
+}
+static void record(const int16_t *pcm) {
+    int level = 0;
+    for (int i = 0; i < 160; i++)
+        level += magnitude(pcm[i]);
+    bool sound = level / 160 > MAX(130, noise * 2);
+    if (!samples && !sound)
+        return;
+    memcpy(phrase + samples, pcm, 320);
+    samples += 160;
+    quiet = sound ? 0 : quiet + 1;
+    timeout = ticks + 3000;
+    if (quiet >= 70 || samples == LEN(phrase))
+        finish();
 }
 void voice_poll(void) {
+    if (unpacking)
+        work_resume(&installer);
     if (!listening)
         return;
-    play();
-    int16_t frame[80];
-    for (int i = 0; i < 12 && capture_read(frame); i++)
-        if (ticks >= inhibit && !script[0])
-            listen_frame(frame);
+    char text[381];
+    int state = speech_poll(text);
+    if (state > 0) {
+        recognizing = speaking = false;
+        inhibit = ticks + 350;
+        dirty = true;
+        if (state == 2) {
+            memset(phrase, 0, sizeof phrase);
+            samples = 0;
+            if (*text)
+                bixie_heard(text);
+            else
+                feedback = "Could not recognize speech • Try Talk";
+        } else if (state == 3)
+            feedback = "Voice engine failed • Try again";
+    }
+    if (recording && ticks >= timeout)
+        finish();
+    int16_t frame[160], half[80];
+    for (int i = 0; i < 12 && capture_read(frame); i++) {
+        if (ticks < inhibit || speaking || recognizing || setup || modal)
+            continue;
+        if (recording) {
+            record(frame);
+            continue;
+        }
+        for (int j = 0; j < 80; j++)
+            half[j] = (frame[2 * j] + frame[2 * j + 1]) / 2;
+        listen_frame(half);
+    }
 }

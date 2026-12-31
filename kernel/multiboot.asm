@@ -14,7 +14,42 @@ multiboot_start:
     cld
     mov dword [fb_info],0
     cmp eax,0x2badb002
-    jne .nofb
+    jne .bios
+    mov dword [ram_size],0
+    test dword [ebx],1 << 6
+    jz .video
+    mov esi,[ebx+48]
+    mov edx,[ebx+44]
+    mov edi,ram_map
+.entry:
+    cmp edx,24
+    jb .video
+    cmp edi,ram_map+20*128
+    jae .invalid
+    lodsd
+    cmp eax,20
+    jb .invalid
+    sub edx,4
+    sub edx,eax
+    jc .invalid
+    mov ecx,5
+    rep movsd
+    lea esi,[esi+eax-20]
+    add dword [ram_size],20
+    jmp .entry
+.invalid:
+    mov dword [ram_size],0
+    jmp .nofb
+.bios:
+    movzx ecx,word [0x4ffc]
+    cmp ecx,20*128
+    ja .invalid
+    mov [ram_size],ecx
+    mov esi,0x5000
+    mov edi,ram_map
+    rep movsb
+    jmp .nofb
+.video:
     test dword [ebx], 1 << 12
     jz .nofb
     lea esi,[ebx + 88]
@@ -79,4 +114,7 @@ section .paging nobits alloc noexec write align=4096
 tables: resb 6*4096
 global fb_info
 fb_info: resb 28
+global ram_map,ram_size
+ram_size: resd 1
+ram_map: resb 20*128
 section .note.GNU-stack noalloc noexec nowrite progbits

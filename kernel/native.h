@@ -117,6 +117,9 @@ void audio_init(void);
 bool audio_ready(void);
 int audio_write(const void *, int, int);
 void audio_tone(int);
+uintptr_t device_window(uint64_t addr, unsigned size);
+uint32_t high_ram_mb(void);
+bool usb_link_ready(void);
 const char *usb_network(uint8_t *);
 bool usb_send_frame(const uint8_t *,int);
 int usb_receive_frame(uint8_t *);
@@ -146,6 +149,7 @@ enum {
 };
 void key(int action, const char *text);
 void network_init(void);
+void network_usb_changed(void);
 void network_poll(void);
 void connect_network(void);
 const char *network_service(void);

@@ -27,6 +27,7 @@ long berlyx_utils_call(Frame *r) {
     if (page_restricted() && !page_allows(r->ax) && !(r->ax == 9 && (d & 32)))
         return -1;
     switch (r->ax) {
+    case 0x4f4256: { extern long speech_call(Frame *);return speech_call(r); }
     case PAGE_IO: {
         extern long page_call(Frame *);
         return page_call(r);

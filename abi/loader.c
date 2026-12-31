@@ -175,6 +175,8 @@ void images_init(void) {
     attach("/bin/drive", drive_elf, drive_end);
     extern byte dosu_elf[], dosu_end[];
     attach("/bin/dosu", dosu_elf, dosu_end);
+    extern byte voice_elf[], voice_end[];
+    attach("/bin/obvoice", voice_elf, voice_end);
     extern const byte git_src[], git_end[], http_src[], http_end[];
     attach("/bin/git", git_src, git_end);
     attach("/bin/git-upload-pack", git_src, git_end);
@@ -405,3 +407,10 @@ int spawn_env(Task *t, const Image *img, char **args, int argc, int dir, void (*
     t->state = TASK_RUN;
     return 0;
 }
+
+// Only verified model data is attached. No code from the wheel is loaded.
+bool voice_unpack(byte *data, U n, const byte *src, U compressed) {
+    if(nimages == MAX_IMAGES || !expand(data, n, src, compressed))return false;
+    return true;
+}
+void voice_mount(const char *path, const byte *data, U len) {attach(path, data, data + len);}

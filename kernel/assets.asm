@@ -52,3 +52,8 @@ git_src: incbin "vendor/git/git"
 git_end:
 http_src: incbin "vendor/git/git-remote-http"
 http_end:
+
+align 16
+global voice_elf, voice_end
+voice_elf: incbin "vendor/voice/obvoice"
+voice_end:

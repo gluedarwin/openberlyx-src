@@ -8,6 +8,7 @@ or al, 2
 out 0x92, al
 xor ax, ax
 mov ds, ax
+%include "boot/ram.inc"
 lgdt [gdtr]
 mov eax, cr0
 or eax, 1

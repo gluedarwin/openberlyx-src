@@ -48,7 +48,7 @@ for path, target in sorted(links.items()):
         aliases.append((virtual(path), virtual(target)))
 
 # Dense prefix for boot-area headroom, fast LZ4 for the bulk of GCC.
-prefix = min(48 << 20, len(payload)//2)
+prefix = min(96 << 20, len(payload)//2)
 dense = zlib.compress(payload[:prefix], 7)[2:-4]
 (out / "gcc.deflate").write_bytes(dense)
 total = len(payload)

@@ -1,0 +1,50 @@
+[
+  {
+    "size": "0.5",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/Qwen2.5-0.5B-Instruct-Q4_0.gguf",
+    "bytes": 352972352,
+    "sha256": "c8cd5f37dd1235fb010c45316d4ff8af875e1a4e0ff368b4bf6cacb9053d4919",
+    "header": 5948480,
+    "header_sha256": "09dde4d5868b14b3848759b9b9ce1bfca8c1a825fed98082af7f5aa9864fcd99"
+  },
+  {
+    "size": "1.5",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-1.5B-Instruct-GGUF/resolve/9eadc66189c7641e1ddd226b8267a9119b2ce2d4/Qwen2.5-1.5B-Instruct-Q4_0.gguf",
+    "bytes": 937535744,
+    "sha256": "a5ab77ebbd1d6d70250ff415339935bebac619b7acc508f71545f08231369dc1",
+    "header": 5951232,
+    "header_sha256": "07baa0a87c141cbcd785bb9d5714a46f34f36915f802227d2c0078776654a91a"
+  },
+  {
+    "size": "3",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-3B-Instruct-GGUF/resolve/f302c64a2269a69fb27b2f9473b362f5bb8e78d8/Qwen2.5-3B-Instruct-Q4_0.gguf",
+    "bytes": 1828486304,
+    "sha256": "415b8e11953e3930677b354e97db95c70be468980a4d8ed7d654fa97ff5cfd53",
+    "header": 5956768,
+    "header_sha256": "46d6c3f69c710b64ae867f380319840d784d4082d48ec562e1bafa91a08c069e"
+  },
+  {
+    "size": "7",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/8911e8a47f92bac19d6f5c64a2e2095bd2f7d031/Qwen2.5-7B-Instruct-Q4_0.gguf",
+    "bytes": 4444121792,
+    "sha256": "b878c7e0729b96b9cb0c9f1a8e944a8b20d5d09df811540537f09c85a065b5c2",
+    "header": 5954240,
+    "header_sha256": "deb59394a79c19d9900a2e3037b1d1a0f66dd2620bbb23f96a873ae00a6551d0"
+  },
+  {
+    "size": "14",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-14B-Instruct-GGUF/resolve/05244aa5d871c661c80082a15d3bce44714d068d/Qwen2.5-14B-Instruct-Q4_0.gguf",
+    "bytes": 8544268416,
+    "sha256": "480a003b42d51001a706452a01ea8e0501f23bb9b091124da804948c3a9a00f3",
+    "header": 5968000,
+    "header_sha256": "9d44e13b7f359adbb131c8b2871e1711939d68159089f65b47ed5e20040990e7"
+  },
+  {
+    "size": "32",
+    "url": "https://huggingface.co/bartowski/Qwen2.5-32B-Instruct-GGUF/resolve/2116cbb385b8ce3a4d28cf3bf1cd2039a55821a6/Qwen2.5-32B-Instruct-Q4_0.gguf",
+    "bytes": 18711010176,
+    "sha256": "edc1aa9db2d886329413ca3db40852376736a220c660e7a1b2a166aacf9d9094",
+    "header": 5979008,
+    "header_sha256": "35223d80be50baf85344a7ee72ee0458c6d7f21d28f4093ad4d547d87bb2b461"
+  }
+]

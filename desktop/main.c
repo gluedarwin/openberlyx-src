@@ -134,6 +134,7 @@ static void restore(int id) {
     }
 }
 void open_app(int id) {
+    if(app==NETWORK&&id!=NETWORK)radio_cancel();
     if (id < 0 || id > LAST_GUI)
         return;
     scroll_stop();
@@ -798,6 +799,7 @@ void key(int act, const char *text) {
             open_app(previous_app);
         return;
     }
+    if(app==NETWORK&&radio_key(act,text))return;
     if (act == ESC && app == EDITOR) {
         editor_key(ESC, "");
         return;

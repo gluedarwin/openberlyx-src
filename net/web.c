@@ -20,11 +20,11 @@ static char proxy[96];
 static unsigned proxy_port;
 char web_status[192];
 unsigned char web_body[8388609];
-int web_size, web_total;
+int64_t web_size, web_total;
 static Work download;
 static char address_buffer[1025];
 static unsigned char *destination;
-static int capacity;
+static int64_t capacity;
 static bool subresource, finished, success, cancelled;
 void web_cancel(void) {
     cancelled = true;
@@ -309,7 +309,7 @@ static bool get(const char *host, const char *path) {
                     !strncmp(s + 9, "308", 3);
     if (!redirect && strncmp(s + 9, "200", 3))
         return fail(s);
-    int length = -1;
+    int64_t length = -1;
     bool chunk = false;
     for (int i = 0; i < 150; i++) {
         int n = line(s, sizeof(s));
@@ -358,7 +358,7 @@ static bool get(const char *host, const char *path) {
                 return fail("Invalid length");
             length = 0;
             for (; *p >= '0' && *p <= '9'; p++) {
-                if (length > 100000000)
+                if (length > 3200000000LL)
                     return fail("Response too large");
                 length = length * 10 + *p - '0';
             }
@@ -403,7 +403,7 @@ static bool get(const char *host, const char *path) {
     } while (chunk);
     if (destination == web_body)
         web_body[web_size] = 0;
-    copy(web_status, fmt("HTTPS 200 • %d bytes from %s", web_size, host));
+    copy(web_status, web_size>2147483647 ? fmt("HTTPS 200 • %d MB from %s", (int)(web_size/1000000),host) : fmt("HTTPS 200 • %d bytes from %s", (int)web_size, host));
     return true;
 }
 static bool once(const char *url) {
@@ -474,7 +474,7 @@ static void transfer_main(void) {
     work_yield(&download);
     __builtin_unreachable();
 }
-bool web_start(const char *url, bool same_origin, unsigned char *dst, int limit,
+bool web_start(const char *url, bool same_origin, unsigned char *dst, int64_t limit,
                void (*done)(bool)) {
     if (web_busy || !url || strlen(url) >= sizeof address_buffer || (dst && limit <= 0))
         return false;

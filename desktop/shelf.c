@@ -519,9 +519,9 @@ void shell_overlay(void) {
         bubble(x, y, 428, 120);
         cut(x + 24, y + 34, 380, BOLD, ink, web_status);
         cut(x + 24, y + 70, 380, NORMAL, muted,
-            web_total ? fmt("%d / %d KiB   •   %d%%", web_size / 1024, web_total / 1024,
+            web_total ? fmt("%d / %d KiB   •   %d%%", (int)(web_size / 1024), (int)(web_total / 1024),
                             (int)((uint64_t)web_size * 100 / web_total))
-                      : fmt("%d KiB received", web_size / 1024));
+                      : fmt("%d KiB received", (int)(web_size / 1024)));
         roundbox(x + 24, y + 90, 380, 5, 2, stroke);
         if (web_total && web_size)
             roundbox(x + 24, y + 90, (int)((uint64_t)380 * web_size / web_total), 5, 2, accent);

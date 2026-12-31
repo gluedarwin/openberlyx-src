@@ -23,7 +23,7 @@ Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a sin
 
 - Run `sh run.sh` from the extracted product folder or `Run.cmd` with QEMU installed on Windows.
 - Run `sh run.sh --live` for the ISO with temporary storage.
-- Run `sh run.sh --uefi` for the disk with OVMF, or add `--live` for the ISO. Set `OVMF_DIR` if the firmware files are outside /usr/share/OVMF.
+- Use `sh run.sh --uefi --live` with OVMF for the ISO. A BIOS disk needs an EFI partition added with `tools/disks.py` before using `--uefi` for disk boot. Set `OVMF_DIR` if the firmware files are outside /usr/share/OVMF.
 - From the source tree, build first and use `sh tools/run.sh`.
 
 For the first boot, finish setup with Enter three times. Click the circle at the far left or press Super. Super+Space also opens the launcher. Use Alt+Tab to switch between windows. Search for an application or text file, use arrows to select it and press Enter. Click the date to open the calendar. Click the clock for quick settings. Press F12 for overview, F2 for Terminal, F4 for the local Store or F5 for Settings. Both Alt+Shift and Shift+Alt change the keyboard layout.
@@ -47,7 +47,7 @@ The [additional packages branch](https://github.com/gluedarwin/openberlyx-src/tr
 
 Press **Super+B**, click the dotted orb, or type `bixie` in Terminal. Try `open files`, `network status` or `list documents`. Native desktop controls are available immediately.
 
-For local inference choose **Bixie 190M → Download**. The guest verifies and runs the model in RAM. Use **Mic** to train the wake phrases on an AC’97 device. See [Bixie and networking](docs/BIXIE.md) for model limits and audio setup. Ctrl+Alt+B is an alternate shortcut.
+Press **Super+B** or **Ctrl+Alt+B**. The model menu offers seven sizes from 190M to 32B and a separate English voice download. Use **Talk** for a question or **Mic** to train wake phrases. Speech recognition, synthesis and inference run inside OB. See [setup, RAM requirements and test coverage](docs/BIXIE.md).
 
 ## Window manager
 
@@ -161,7 +161,7 @@ Theropoda wraps English and Persian using the rendered line width. Ctrl+S saves 
 
 Enter copies indentation and adds a level after `{` or `:`. Comments use `--` for Lua and SQL, `#` for Python, shell, Ruby, YAML, TOML and Makefile, and `//` otherwise. Basic highlighting recognizes common keywords, numbers, quoted text and comments on ASCII rows. Multilingual rows retain their shaping in a single color.
 
-F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. A detected USB tether takes priority over RTL8139. Direct Wi-Fi association is unavailable. See [USB network support](docs/BIXIE.md#networking).
+F6 opens Network Manager. Connect requests an Ethernet lease. Renew lease asks the DHCP server to refresh it. Disconnect releases it and stops the interface. The panel reports the RTL8139 address, subnet, gateway, DNS and packet counters. A detected USB tether takes priority over RTL8139. Selected RNDIS Wi-Fi adapters can scan and join open or WPA2 Personal networks. Phone support depends on the USB controller and tethering protocol. See [USB network support](docs/BIXIE.md#networking).
 
 The launcher, shelf and popups blend the desktop beneath them at full resolution. Enable Reduce transparency in Settings → Accessibility for opaque panels.
 

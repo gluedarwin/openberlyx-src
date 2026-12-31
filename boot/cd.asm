@@ -18,6 +18,7 @@ real:
     mov ds,ax
     mov es,ax
     mov [drive],dl
+%include "boot/ram.inc"
     in al,0x92
     or al,2
     out 0x92,al

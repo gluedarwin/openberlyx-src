@@ -1,11 +1,36 @@
 #!/bin/sh
 # QEMU uses one dedicated local image. No device passthrough or shared folders.
 set -eu
+mem=${OB_RAM_MB:-2048}
+case "$mem" in ''|*[!0-9]*) echo "OB_RAM_MB must be an integer" >&2; exit 1 ;; esac
+if [ "$mem" -lt 1024 ] || [ "$mem" -gt 65536 ]; then
+    echo "Choose between 1024 and 65536 MiB for OB_RAM_MB" >&2; exit 1
+fi
+# Optional offline data only. The kernel verifies all weights before use.
 if [ -n "${OB_MODEL:-}" ]; then
     OB_MODEL=$(realpath "$OB_MODEL")
-    case "$OB_MODEL" in *,*) echo "Commas in model paths are unsupported" >&2; exit 1 ;; esac
-    if [ ! -f "$OB_MODEL" ] || [ "$(wc -c < "$OB_MODEL")" -ne 381093344 ]; then
-        echo "OB_MODEL requires the pinned Bixie 190M checkpoint" >&2; exit 1
+    case "$OB_MODEL" in *,*) echo "Commas in paths are unsupported" >&2; exit 1 ;; esac
+    test -f "$OB_MODEL"
+    load=0x100000000
+    case "$(wc -c < "$OB_MODEL" | tr -d ' ')" in
+        381093344) model=0; need=1536; load=0x40000000 ;;
+        352972352) model=1; need=1536; load=0x40000000 ;;
+        937535744) model=2; need=3072; load=0x60000000 ;;
+        1828486304) model=3; need=6144 ;;
+        4444121792) model=4; need=8192 ;;
+        8544268416) model=5; need=12288 ;;
+        18711010176) model=6; need=22528 ;;
+        *) echo "Unknown Bixie checkpoint size" >&2; exit 1 ;;
+    esac
+    if [ "$mem" -lt "$need" ]; then
+        echo "Set OB_RAM_MB to at least $need for this checkpoint" >&2; exit 1
+    fi
+fi
+if [ -n "${OB_VOICE:-}" ]; then
+    OB_VOICE=$(realpath "$OB_VOICE")
+    case "$OB_VOICE" in *,*) echo "Commas in paths are unsupported" >&2; exit 1 ;; esac
+    if [ "$mem" -lt 1536 ] || [ ! -f "$OB_VOICE" ] || [ "$(wc -c < "$OB_VOICE")" -ne 29183301 ]; then
+        echo "OB_VOICE requires the pinned English pack and 1536 MiB or more" >&2; exit 1
     fi
 fi
 if [ -n "${OB_ELF:-}" ]; then OB_ELF=$(realpath "$OB_ELF"); fi
@@ -38,7 +63,6 @@ for arg in "$@"; do
         *) echo "Usage: $0 [--offline] [--uefi] [--live | --install]" >&2; exit 2 ;;
     esac
 done
-mem=2048
 
 set -- -name OpenBerlyx -machine pc -m "$mem" -smp 1 -cpu max -vga none -device VGA,edid=on,xres=1920,yres=1080,refresh_rate=60000 \
     -nic "$net" -serial none
@@ -59,7 +83,10 @@ if [ -n "${OB_USB:-}" ]; then
     set -- "$@" -drive "file=$OB_USB,if=none,id=stick,format=raw" -device usb-storage,bus=ohci.0,drive=stick
 fi
 if [ -n "${OB_MODEL:-}" ]; then
-    set -- "$@" -device "loader,file=$OB_MODEL,addr=0x40000000,force-raw=on"
+    set -- "$@" -device "loader,file=$OB_MODEL,addr=$load,force-raw=on" -fw_cfg "name=opt/ob/model,string=$model"
+fi
+if [ -n "${OB_VOICE:-}" ]; then
+    set -- "$@" -device "loader,file=$OB_VOICE,addr=0x59000000,force-raw=on"
 fi
 if [ -n "${OB_ELF:-}" ]; then set -- "$@" -fw_cfg "name=opt/ob/elf,file=$OB_ELF"; fi
 if [ "${OB_HID:-0}" = 1 ]; then

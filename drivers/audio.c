@@ -115,11 +115,11 @@ bool capture_read(int16_t *mono) {
     if (!bus || inb(bus + 4) == reader)
         return false;
     asm volatile("lfence" ::: "memory");
-    for (int i = 0; i < 80; i++) {
+    for (int i = 0; i < 160; i++) {
         int sum = 0;
-        for (int j = 0; j < 6; j++)
-            sum += samples[reader][12 * i + j * 2];
-        mono[i] = sum / 6;
+        for (int j = 0; j < 3; j++)
+            sum += samples[reader][6 * i + j * 2];
+        mono[i] = sum / 3;
     }
     outb(bus + 5, reader);
     reader = (reader + 1) & 31;
