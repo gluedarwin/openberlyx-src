@@ -98,10 +98,6 @@ void redraw(void);
 void minimize(void);
 void close_window(void);
 void drop_client(int id);
-static inline int office_icon(int id) {
-    static const unsigned char icons[] = {23, 21, 24, 25, 12, 27, 15};
-    return icons[id - OFFICE];
-}
 extern int target_count;
 void widgets_begin(void);
 void widgets_end(void);

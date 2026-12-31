@@ -144,7 +144,9 @@ static int match_app(int i) {
         return contains("Bixie", query) ? BIXIE : 0;
     if (i == 1)
         return luma_launcher() && contains("Luma", query) ? LUMA : 0;
-    i--;
+    if (i == 2)
+        return office_launcher() && contains("BerlyxOffice", query) ? OFFICE : 0;
+    i -= 2;
     int j = i - (SCRIPT - 1), aid = i < 10 ? i : i + 2;
     if (j >= 0 && installed(j) < 0)
         return 0;
@@ -166,7 +168,7 @@ static void app_icon(int id, int x, int y, int size) {
         return;
     }
     if (id < SHOW_PORT)
-        icon(id >= OFFICE  ? office_icon(id)
+        icon(id == OFFICE  ? 23
              : id >= TASKS ? 20 + id - TASKS
              : id >= WEB   ? id + 1
                            : id,
@@ -175,7 +177,7 @@ static void app_icon(int id, int x, int y, int size) {
         int j = id - SHOW_PORT;
         if (j < 0 || j >= LEN(catalog))
             return;
-        icon(j >= 7 ? office_icon(OFFICE + j - 7) : 16 + j, x, y, size);
+        icon(16 + j, x, y, size);
     }
 }
 static const char *app_title(int id) {
@@ -190,7 +192,7 @@ static void launcher(void) {
     int docs = 0, app_count = 0;
     for (int k = FIRST; k < SLOTS && !docs; k++)
         docs = user_document(k);
-    for (int k = 0; k < SCRIPT + LEN(catalog); k++)
+    for (int k = 0; k < SCRIPT + 1 + LEN(catalog); k++)
         if (match_app(k))
             app_count++;
     int ideal = 254 + 111 * ((app_count + 4) / 5) + (docs ? (collapsed ? 39 : 123) : 0);
@@ -209,8 +211,8 @@ static void launcher(void) {
         symbol(SYMBOL_CLOSE, x + w - 65, y + 36, 24, ink);
         hit(x + w - 80, y + 22, 56, 52, CLEAR_QUERY);
     }
-    int list[SCRIPT + LEN(catalog)], n = 0;
-    for (int i = 0; i < SCRIPT + LEN(catalog); i++) {
+    int list[SCRIPT + 1 + LEN(catalog)], n = 0;
+    for (int i = 0; i < SCRIPT + 1 + LEN(catalog); i++) {
         int id = match_app(i);
         if (id)
             list[n++] = id;
@@ -687,8 +689,8 @@ bool ui_key(int act, const char *s) {
         return true;
     }
     if (overlay == LAUNCH) {
-        int list[SCRIPT + LEN(catalog)], n = 0;
-        for (int i = 0; i < SCRIPT + LEN(catalog); i++) {
+        int list[SCRIPT + 1 + LEN(catalog)], n = 0;
+        for (int i = 0; i < SCRIPT + 1 + LEN(catalog); i++) {
             int id = match_app(i);
             if (id)
                 list[n++] = id;

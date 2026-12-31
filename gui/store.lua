@@ -1,6 +1,7 @@
 local u=ui
 local data={
  {11,'Luma','LuaJIT IDE • OBports','لوما','محیط توسعهٔ لواجیت',path='devel/luma',icon=15,summary='Write, debug and test LuaJIT apps. Build .obfix packages and install them locally with fixpkg.'},
+ {11,'BerlyxOffice','Office suite • OBports','برلیکس آفیس','مجموعهٔ اداری',path='misc/berlyxoffice',icon=23,summary='Documents, spreadsheets, presentations, databases, notebooks and PDFs in one native Rust application.'},
  {8,'FIGlet','NetBSD pkgsrc  •  ASCII banners','فیگلت','ساخت بنر متنی',0x3167d9,'Aa'},
  {9,'Par','NetBSD pkgsrc  •  Format paragraphs','پاراگراف','قالب‌بندی متن',0x3167d9,'¶'},
  {11,'PNGCheck','PNG validator  •  Installs zlib','PNGCheck','بررسی تصویر و نصب zlib',path='graphics/pngcheck'},
@@ -205,7 +206,8 @@ local function details(slot)
   local d=slot.data
   local id,path,has=slot.id,slot.path,slot.owned
   local runtime=native[path]
-  local available=runtime or bundledSource[path] or path=="devel/luma"
+  local additional=path=="devel/luma" or path=="misc/berlyxoffice"
+  local available=runtime or bundledSource[path] or additional
   local function close() u.popup(nil) end
   local function apply()
     close()
@@ -220,7 +222,7 @@ local function details(slot)
   local body=u.column{pad=24,gap=8,bg='fill',radius=24,
     u.row{height=64,gap=16,u.icon{id=slot.icon.id,width=64},u.column{
       u.label{text=slot.title.text,style=u.title},
-      u.label{text=path=="devel/luma" and "OBports  /  devel/luma" or runtime and 'OB native ELF  /  '..source or 'NetBSD pkgsrc  /  '..source,color='muted'}}}}
+      u.label{text=additional and "OBports  /  "..path or runtime and 'OB native ELF  /  '..source or 'NetBSD pkgsrc  /  '..source,color='muted'}}}}
   local line=''
   for word in (d.summary or slot.sub.text):gmatch('%S+') do
     if line~='' and u.measure(line..' '..word,0)>480 then
@@ -231,6 +233,7 @@ local function details(slot)
   end
   body:add(u.label{text=line,height=23})
   body:add(u.label{height=24,color='muted',text=has and 'Installed on this device'
+    or path=="misc/berlyxoffice" and "Online • SHA-256 verified download"
     or path=="devel/luma" and "Verified source • LuaJIT and Git included"
     or runtime and ('Bundled executable • musl '..runtime.version..' • '..runtime.cmd)
     or bundledSource[path] and 'Offline source build • GCC and ncurses'

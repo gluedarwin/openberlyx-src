@@ -168,6 +168,13 @@ static void got_file(bool ok) {
 }
 static void execute(char *input) {
     char *cmd = word(&input);
+    if (eq(cmd, "berlyxoffice") && !*input) {
+        if (office_launcher())
+            open_app(OFFICE);
+        else
+            say("Install BerlyxOffice with fix install berlyxoffice");
+        return;
+    }
     if (eq(cmd, "luma") && !luma_launcher()) {
         say("Install Luma first with fixpkg install luma");
         return;
@@ -350,6 +357,16 @@ static void execute(char *input) {
         say(fmt("Unknown command '%s'. Type help.", cmd));
 }
 void source_request(const char *port, int action) {
+    if (eq(port, "misc/berlyxoffice")) {
+        if (action == 34 && office_launcher()) {
+            open_app(OFFICE);
+            return;
+        }
+        if ((running & (1u << OFFICE)) && action != 34) {
+            notice("Close BerlyxOffice before changing its installation");
+            return;
+        }
+    }
     if (cli_active()) {
         notice("Finish the current terminal job first");
         return;

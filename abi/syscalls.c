@@ -82,6 +82,12 @@ long berlyx_utils_call(Frame *r) {
                   (*p >= '0' && *p <= '9') || *p == '-' || *p == '.' || *p == '_' || *p == '+'))
                 return -22;
         }
+        if (separators == 1 && !strncmp(name, "berlyxoffice/", 13) &&
+            (eq(leaf, "berlyxoffice") || eq(leaf, "office-native.so") || eq(leaf, "office.lua") ||
+             (strlen(leaf) == 9 && !strncmp(leaf, "bo-", 3) && leaf[3] >= '0' && leaf[3] <= '9' &&
+              leaf[4] >= '0' && leaf[4] <= '9' && eq(leaf + 5, ".zst"))))
+            return fetch_user(fmt("raw.githubusercontent.com/gluedarwin/openberlyx-src/"
+                                  "OBports-pkgs/dist/berlyxoffice/%s", leaf), b, c, false);
         bool recipe = separators == 2 && (eq(leaf, "Makefile") || eq(leaf, "distinfo"));
         bool patch = separators == 3 && leaf - name >= 9 && !strncmp(leaf - 9, "/patches/", 9) &&
                      !strncmp(leaf, "patch-", 6);

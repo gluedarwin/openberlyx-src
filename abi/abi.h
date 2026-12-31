@@ -13,6 +13,8 @@ int cli_active(void);
 void cli_key(int, const char *);
 void abi_poll(void);
 bool luma_active(void);
+bool office_launcher(void);
+void office_poll(void);
 bool luma_launcher(void);
 int luma_modifiers(void);
 void luma_launch(char *line);

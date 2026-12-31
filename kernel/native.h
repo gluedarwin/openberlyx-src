@@ -183,12 +183,6 @@ enum app {
     PALETTE,
     WORDS,
     OFFICE,
-    KESH,
-    KHOON,
-    CHIN,
-    NEVIS,
-    NESHOON,
-    VIZI,
     LUMA,
     LAST_GUI = LUMA
 };
@@ -206,7 +200,7 @@ struct port {
     const char *name, *title, *desc, *program;
     int color;
 };
-extern const struct port catalog[14];
+extern const struct port catalog[7];
 int installed(int i);
 bool package(int i, bool remove);
 void run_port(int i);

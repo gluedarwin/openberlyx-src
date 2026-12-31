@@ -49,11 +49,13 @@ def simple(token):
 
 def port_path(token):
     name = token.split("/")[-1]
+    if token in ("berlyxoffice", "misc/berlyxoffice"):
+        return "misc/berlyxoffice"
     if token in ("luma","devel/luma"):
         return "devel/luma"
     if name==token and simple(name):
         record=receipt(name)
-        if record and record[0]=="lua/"+name:
+        if record and record[0] in ("lua/"+name, "local/"+name):
             return record[0]
     if name in PORTS:
         path = PORTS[name][0]
@@ -338,6 +340,12 @@ def source_options(sources, version, recipe):
     return sources, list(dict.fromkeys(flags))[:12]
 
 
+PROFILES = {"release": ["-O2"], "size": ["-Os"], "debug": ["-Og", "-g", "-Wall"]}
+SWITCHES = {"--debug": "-g", "--warnings": "-Wall", "--static": "-static",
+            "--werror": "-Werror", "--pedantic": "-Wpedantic", "--extra": "-Wextra",
+            "--frame-pointer": "-fno-omit-frame-pointer"}
+
+
 def build_options(args):
     """Only accept individual compiler arguments. No shell or response files."""
     flags, packages = [], []
@@ -350,8 +358,12 @@ def build_options(args):
         elif arg.startswith("--std=") and re.fullmatch(
                 r"(gnu|c)(89|99|11|17|23)|(gnu|c)\+\+(11|14|17|20|23)",arg[6:]):
             flags.append("-std="+arg[6:])
-        elif arg in ("--debug","--warnings","--static"):
-            flags.append({"--debug":"-g","--warnings":"-Wall","--static":"-static"}[arg])
+        elif arg.startswith("--profile=") and arg[10:] in PROFILES:
+            flags.extend(PROFILES[arg[10:]])
+        elif arg.startswith("--undef=") and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*",arg[8:]):
+            flags.append("-U"+arg[8:])
+        elif arg in SWITCHES:
+            flags.append(SWITCHES[arg])
         elif arg.startswith("-"):
             raise ValueError("unknown or invalid build option: "+arg)
         else:
@@ -475,6 +487,69 @@ def link_runtime(port, record):
     publish(name, port, version, [], {cmd: (script, 0o755)})
 
 
+OFFICE = "misc/berlyxoffice"
+OFFICE_INDEX = "/usr/lib/fix/office.tsv"
+
+
+def install_office(mode):
+    """Only fetch data files named and hashed by the read-only system manifest."""
+    import _sha2
+    lines = read(OFFICE_INDEX).decode("ascii").splitlines()
+    if not lines or not simple(lines[0]) or not 5 <= len(lines) <= 34:
+        raise ValueError("invalid BerlyxOffice manifest")
+    version, items = lines[0], {}
+    for i, line in enumerate(lines[1:], 1):
+        leaf, size, digest = line.split()
+        if not simple(leaf) or leaf in items or not 0 < int(size) < LIMIT:
+            raise ValueError("invalid Office file")
+        print("BerlyxOffice %d/%d  %s" % (i, len(lines)-1, leaf), flush=True)
+        if mode == "offline":
+            data = read("/Home/berlyxoffice/"+leaf)
+        else:
+            tmp = "/tmp/office-"+os.urandom(5).hex()
+            try:
+                data = download("berlyxoffice/"+leaf, tmp)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        if len(data) != int(size) or _sha2.sha256(data).hexdigest() != digest:
+            raise ValueError("size or SHA-256 mismatch for "+leaf)
+        items[leaf] = (data, 0o755 if leaf=="berlyxoffice" else 0o644)
+    if list(items)[:3] != ["berlyxoffice", "office-native.so", "office.lua"]:
+        raise ValueError("incomplete Office manifest")
+    publish("berlyxoffice", OFFICE, version, [], items)
+
+
+def build_local(filename, options):
+    # Use an absolute path so the compiler never parses a filename as a flag.
+    source = os.path.abspath(filename)
+    name, ext = os.path.splitext(os.path.basename(source))
+    if not simple(name) or name in ("luma", "berlyxoffice") or ext not in CEXT:
+        raise ValueError("use a simple C or C++ filename")
+    if not os.path.isfile(source):
+        raise ValueError("file not found: "+source)
+    port = "local/"+name
+    base = os.getcwd()
+    tmp = "/tmp/fix-"+os.urandom(5).hex()
+    os.mkdir(tmp,0o700)
+    try:
+        os.chdir(tmp)
+        import zlib
+        flags = list(options)
+        print("Custom build "+port+" "+" ".join(flags), flush=True)
+        run("/bin/gcc" if ext==".c" else "/bin/g++", *flags,
+            *([] if "-g" in flags else ["-s"]), "-o", "program.out", source)
+        data = read("program.out")
+        if not data.startswith(b"\x7fELF\x02\x01"):
+            raise ValueError("expected a 64-bit ELF")
+        elf = b"OBZ1"+len(data).to_bytes(4,"little")+zlib.compress(data,6)[2:-4]
+        publish(name, port, "local-1", [], {name:(elf,0o755),
+                name+".build":((" ".join(flags)+"\n").encode(),0o644)})
+    finally:
+        os.chdir(base)
+        cleanup(tmp)
+
+
 def install(port, mode, chain=(), library=False, options=()):
     name = port.split("/")[-1]
     if port in chain:
@@ -486,6 +561,10 @@ def install(port, mode, chain=(), library=False, options=()):
         raise ValueError("package name collision: "+port)
     if prior and chain:
         return
+    if port == OFFICE:
+        if options or library:
+            raise ValueError("BerlyxOffice is a compiled Rust port. Use fix install berlyxoffice")
+        return install_office(mode)
     if port=="devel/luma":
         if options or library:
             raise ValueError("Luma is a LuaJIT source package")
@@ -529,6 +608,8 @@ def install(port, mode, chain=(), library=False, options=()):
         if options:
             print("Custom build "+port+" "+" ".join(options),flush=True)
         items = build(name,port,version,sources,deps,library or name=="zlib",recipe,options)
+        if options:
+            items[name+".build"] = ((" ".join(options)+"\n").encode(), 0o644)
         publish(name,port,version,deps,items)
     finally:
         os.chdir(base)
@@ -597,16 +678,25 @@ def main(args):
         info = receipt(name)
         if not info or info[0]!=port or not info[3]:
             raise ValueError("install "+name+" first")
+        if port == OFFICE and len(args)==2:
+            os.execv("/bin/fix", ["fix", "--open-lua", "berlyxoffice"])
         command = PREFIX+info[3][0]
         os.execv(command, [command]+args[2:])
+    if "--online" in args and "--offline" in args:
+        raise ValueError("choose either --online or --offline")
     mode = "online" if "--online" in args else "offline" if "--offline" in args else "auto"
     args = [a for a in args if a not in ("--online","--offline")]
     cmd = args.pop(0) if args else "help"
     cmd = {"add":"install","rm":"remove","ls":"list","find":"search","-h":"help","--help":"help"}.get(cmd,cmd)
+    force_build = cmd=="build"
+    if force_build:
+        cmd="install"
     if cmd not in ("list","search","help","sync","install","remove","run","info"):
         args.insert(0,cmd)
         cmd="install"
     args, options = build_options(args)
+    if force_build and not options:
+        options = PROFILES["release"]
     if options and (cmd!="install" or not args):
         raise ValueError("use build options with install PORT")
     if cmd=="info" and args:
@@ -622,11 +712,17 @@ def main(args):
             print("ELF dependencies: "+", ".join(runtime[2]))
         print("Requires " + (" ".join(info[2]) or "no other ports"))
         for leaf in info[3]:
-            print(PREFIX+leaf)
+            if leaf==name+".build":
+                print("Build flags "+read(PREFIX+leaf).decode().strip())
+            else:
+                print(PREFIX+leaf)
         return
     if cmd in ("list","search"):
         q = args[0].lower() if args else ""
         seen = set()
+        if q in "misc/berlyxoffice rust documents spreadsheets presentations pdf":
+            seen.add(OFFICE)
+            print(("[+] " if receipt("berlyxoffice") else "[ ] ")+OFFICE+"   Native office suite (online)")
         if q in "devel/luma luajit ide":
             seen.add("devel/luma")
             print(("[+] " if receipt("luma") else "[ ] ")+"devel/luma   LuaJIT IDE (source)")
@@ -656,6 +752,10 @@ def main(args):
                         break
         return
     if cmd not in ("install","remove","sync") or (not args and cmd!="sync"):
+        print("fix build PORT|FILE.c|FILE.cpp --profile=release|size|debug")
+        print("--opt=0|1|2|3|s|g --std=c11 --define=NAME=VALUE --undef=NAME")
+        print("--warnings --extra --werror --pedantic --debug --static --frame-pointer")
+        print("fix install berlyxoffice   |   fix run berlyxoffice")
         print("fixpkg install luma   |   fixpkg install /Home/Counter.obfix")
         print("fix mpv     fix find mpv     fix run mpv --version     fix rm mpv")
         print("fix ls | info NAME | add NAME... | sync | install PORT --online")
@@ -673,6 +773,9 @@ def main(args):
             if len(names)!=1:
                 raise ValueError("one package per fix.conf line")
             token=names[0]
+        if force_build and token.endswith(CEXT):
+            build_local(token, options)
+            continue
         if cmd == "install" and token.endswith(".obfix"):
             if options:
                 raise ValueError("C flags cannot be used with Lua source")

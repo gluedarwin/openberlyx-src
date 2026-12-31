@@ -67,8 +67,6 @@ for p in [Path("fix/native.py"), Path("build/fix"), Path("build/obweb"), Path("b
     if p.exists():
         images["/usr/lib/fix.py" if p.suffix else "/bin/"+p.name] = p.read_bytes()
 images["/bin/fixpkg"] = images["/bin/fix"]
-for p in sorted(Path("gui/berlyxoffice").rglob("*.lua")):
-    images["/usr/share/" + str(p.relative_to("gui"))] = p.read_bytes()
 # One copy of each runtime dependency, shared by installed programs.
 ports = Path("vendor/ports")
 with zipfile.ZipFile(ports / "payload.zip") as payload:
@@ -80,6 +78,7 @@ with zipfile.ZipFile(ports / "payload.zip") as payload:
         images["/"+key] = data
 import json, ssl
 additional = Path("vendor/additional")
+images["/usr/lib/fix/office.tsv"] = (additional / "office.tsv").read_bytes()
 luma = (additional / "luma.obfix").read_bytes()
 pin = (additional / "SHA256SUMS").read_text().split()[0]
 assert hashlib.sha256(luma).hexdigest() == pin

@@ -28,6 +28,19 @@ Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a sin
 
 For the first boot, finish setup with Enter three times. Click the circle at the far left or press Super. Super+Space also opens the launcher. Use Alt+Tab to switch between windows. Search for an application or text file, use arrows to select it and press Enter. Click the date to open the calendar. Click the clock for quick settings. Press F12 for overview, F2 for Terminal, F4 for the local Store or F5 for Settings. Both Alt+Shift and Shift+Alt change the keyboard layout.
 
+## BerlyxOffice
+
+Use the updated ISO or a fresh installation with the matching Office index. Press **F4** and choose **BerlyxOffice → Install**, or open Terminal and run
+
+```sh
+fix install berlyxoffice
+berlyxoffice
+```
+
+The [additional-apps branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/misc/berlyxoffice) carries the Rust source, build tools and license. The OS downloads verified application files on demand. The launcher and Store use the same installation. The suite includes document, spreadsheet, presentation, database, notebook and PDF editors. Its window and command line run on the OB user ABI. Rust compilation happens during package preparation. No host editor or file server is required.
+
+Run `berlyxoffice eval 41+1` to test the CLI or `fix info berlyxoffice` for its files. Close the suite before `fix remove berlyxoffice`. Removal keeps documents and settings. OB has a per-file limit below 2 MiB and 32 large file slots, so keep documents small and back up valuable data. For an offline install stage the [payload files](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/dist/berlyxoffice) under `/Home/berlyxoffice` and run `fix install --offline berlyxoffice`.
+
 ## Luma IDE
 
 Use this release’s ISO or installed disk. Older images lack Luma’s event channel. Press **F4**, select **Luma → Install**, then open Luma from the launcher. Or press **F2** and run
@@ -169,9 +182,21 @@ When closing a modified document, choose Save to enter or confirm the file name,
 
 Use Ctrl+L for an address, Ctrl+R to reload and Page Up or Page Down to scroll. Try `web www.netbsd.org`. The browser lays out HTML and XHTML with a subset of CSS, images and links. QuickJS runs basic scripts against a small DOM. Explicit TypeScript, JSX and TSX script tags use Sucrase and Preact. PHP and WordPress run on the server and send markup to the browser. Complex CSS, cross-origin assets, modern application frameworks, login flows and interactive forms can fail. A text reader remains available as a fallback. Use trusted test pages and avoid private accounts.
 
-The Store features 82 packages, including Luma, 71 native ELF options, nine bundled C/C++ source ports and an online source build. Searches can also return unported NetBSD paths. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements. See [BerlyxOffice](office/README.md) for the application manager and six independent editors, native project formats and tested limits.
+The Store features 83 packages, including BerlyxOffice, Luma, 71 native ELF options, nine bundled C/C++ source ports and an online source build. Searches can also return unported NetBSD paths. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements.
 
 ## Custom builds on OB
+
+Use `fix build` or `fixpkg build` to compile a supported source port or a single C or C++ file with the guest compiler. The executable is installed per user and can be run or removed like a package.
+
+```sh
+fix build par --offline --profile=size --define=TEST=1
+fix build /Home/hello.cpp --profile=debug --std=c++17
+fix info hello
+fix run hello
+fix remove hello
+```
+
+Profiles are `release` (default -O2), `size` (-Os) and `debug` (-Og -g -Wall). Explicit options without a profile replace the default. Use `--extra`, `--werror`, `--pedantic`, `--frame-pointer` and `--undef=NAME` for additional controls. The validated compiler options are installed with the receipt and shown by `fix info`. A local source filename determines the command name. Compiled Rust packages such as BerlyxOffice use a separate release build and reject C/C++ flags.
 
 Run `fixpkg install par --offline --opt=s --define=TEST=1`. The same options work with `fix install`. Choose optimization 0, 1, 2, 3, s or g. Use `--debug` for unstripped symbols, `--warnings` for -Wall, `--std=c11` or `--std=c++17` to choose a language standard, and `--static` only where archives exist. Repeat `--define=NAME=value` for simple numeric or identifier macros. Options pass directly to GCC or G++ without a shell. They force a source build for the requested package and leave dependency settings unchanged. Custom build systems still require recipes. A compiler option cannot make a missing library available.
 

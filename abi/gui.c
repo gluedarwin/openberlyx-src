@@ -14,6 +14,13 @@ typedef struct {
     int ox, oy, vw, vh, lastx, lasty;
     char error[192];
 } Window;
+// The office client can take multiple CPU slices per display event.
+// Keep its input ordered while the OS continues to service other windows.
+static struct {
+    Event events[96];
+    unsigned head, count;
+    bool more, closing;
+} office;
 static Window store, scripts[LAST_GUI - SCRIPT + 1];
 static char remote_port[74];
 static char script_path[LEN(scripts)][PATH_MAX_OB];
@@ -38,6 +45,23 @@ static int package_script(const char *name) {
     const char *prefix = fmt("%s/%s\n", eq(name, "luma") ? "devel" : "lua", name);
     return !strncmp(files[record], prefix, strlen(prefix)) ? src : -1;
 }
+bool office_launcher(void) {
+    int dir = lookup(HOME, ".fix");
+    if (dir < FIRST || nodes[dir].kind != DIR || !desktop_access(dir, 1))
+        return false;
+    int record = lookup(dir, ".berlyxoffice");
+    const char *prefix = "misc/berlyxoffice\n";
+    if (record < FIRST || !desktop_access(record, 4) || !files[record] ||
+        strncmp(files[record], prefix, strlen(prefix)))
+        return false;
+    const char *names[] = {"office.lua", "office-native.so", "berlyxoffice"};
+    for (int i = 0; i < LEN(names); i++) {
+        int node = lookup(dir, names[i]);
+        if (node < FIRST || !desktop_access(node, 4))
+            return false;
+    }
+    return true;
+}
 bool luma_launcher(void) {
     return package_script("luma") >= FIRST;
 }
@@ -48,7 +72,7 @@ long queue_lua(U ptr) {
     char name[NAMELEN];
     if (find_pid(task->pid) != task || task->daemon || task->domain.uid != 1000 ||
         user_string(name, ptr, sizeof name) || !*name || strchr(name, '/') ||
-        package_script(name) < FIRST)
+        (eq(name, "berlyxoffice") ? !office_launcher() : package_script(name) < FIRST))
         return -1;
     if (*pending_gui)
         return -16;
@@ -91,9 +115,9 @@ static Window *client_window(void) {
 }
 static int mask(void) {
     int m = 0;
-    for (int i = 0; i <= 7; i++)
+    for (int i = 0; i < LEN(catalog); i++)
         if (installed(i) >= 0)
-            m |= 1 << (i == 7 ? 11 : i);
+            m |= 1 << i;
     int dir = lookup(HOME, ".fix");
     if (dir >= 0 && nodes[dir].kind == DIR && desktop_access(dir, 1)) {
         if (lookup(dir, "figlet") >= FIRST)
@@ -128,18 +152,8 @@ long gui_exchange(Frame *r) {
     }
     if (g == &store && a >= 30 && a <= 34 && !user_string(remote_port, r->r8, sizeof remote_port))
         g->open = a;
-    // Restrict management to the dedicated manager, never a generic script.
-    if (g == window_for(OFFICE) && a >= 50 && a < 68)
-        g->open = a;
-    if (g != &store && g >= window_for(KESH) && a == 70)
-        g->open = a;
-    // Office uses actions 41..43 since 8 and 9 belong to source packages.
-    if (g == &store && a >= 41 && a <= 43) {
-        if (a == 42)
-            g->open = 40;
-        else if (!package(7, a == 43))
-            notice(fs_error);
-    }
+    if (g == window_for(OFFICE))
+        office.more = a == 71;
     if (g == &store && a > 0 && a < 30) {
         int i = a % 10 - 1;
         if (i == 7 || i == 8)
@@ -178,14 +192,27 @@ static bool resume(Window *g) {
     return false;
 }
 static void dispatch(Window *g, int kind, int x, int y, int key, const char *text) {
-    if (g->client.state != TASK_UI)
-        return;
-    task = &g->client;
     Event e = {kind, g->width, g->height, x, y, key, g->flags, g->mask, g->accent, {0}};
     if (is_luma(g))
         e.mask = luma_modifiers();
     if (text)
         copy(e.text, text);
+    if (g == window_for(OFFICE)) {
+        if (g->failed)
+            return;
+        unsigned n = LEN(office.events);
+        if (kind == 3 && office.count &&
+            office.events[(office.head + office.count - 1) % n].kind == 3)
+            office.count--;
+        if (office.count < n)
+            office.events[(office.head + office.count++) % n] = e;
+        else
+            notice("BerlyxOffice input queue full");
+        return;
+    }
+    if (g->client.state != TASK_UI)
+        return;
+    task = &g->client;
     if (to_user(g->event, &e, sizeof e)) {
         g->failed = true;
         release_task(task);
@@ -216,32 +243,10 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         drop_client(SCRIPT + (int)(g - scripts));
         return;
     }
-    if (kind != 1 && g == window_for(OFFICE) && g->open) {
-        int action = g->open - 50;
-        g->open = 0;
-        int i = action % 6, id = KESH + i, port = 8 + i;
-        if (action < 6) {
-            if (running & (1u << id))
-                open_app(id);
-            else if (installed(port) >= 0 || package(port, false))
-                run_port(port);
-            else
-                notice(fs_error);
-        } else if (action < 12) {
-            if (running & (1u << id)) {
-                open_app(id);
-                if (!gui_request_close(id))
-                    drop_client(id);
-            }
-        } else if (!package(port, true))
-            notice(fs_error);
-    }
     if (g == &store && kind != 1) {
         int id = g->open;
         g->open = 0;
-        if (id == 40)
-            run_port(7);
-        else if (id >= 30) {
+        if (id >= 30) {
             extern void source_request(const char *, int);
             source_request(remote_port, id);
         } else if (id >= 8)
@@ -250,9 +255,50 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
             run_port(id - 1);
     }
 }
+void office_poll(void) {
+    Window *g = window_for(OFFICE);
+    Task *t = &g->client;
+    if (!t->pid || g->failed)
+        return;
+    if (t->state == TASK_UI) {
+        Event e = {1, g->width, g->height, 0, 0, 0, g->flags, 0, g->accent, {0}};
+        // A loading continuation must not consume a keystroke or close request.
+        if (office.more)
+            office.more = false;
+        else if (office.count) {
+            e = office.events[office.head];
+            office.head = (office.head + 1) % LEN(office.events);
+            office.count--;
+        } else if (office.closing) {
+            e.kind = 7;
+            office.closing = false;
+        } else
+            return;
+        task = t;
+        if (to_user(g->event, &e, sizeof e)) {
+            drop_client(OFFICE);
+            return;
+        }
+        t->state = TASK_RUN;
+    }
+    if (t->state == TASK_RUN)
+        run_task(t, 12);
+    if (t->state == TASK_RUN)
+        return;
+    dirty = true;
+    if (t->state == TASK_UI)
+        return;
+    if (t->nline)
+        out_text(t);
+    if (t->state != TASK_EXIT || t->status)
+        notice("BerlyxOffice stopped unexpectedly");
+    drop_client(OFFICE);
+}
 void luma_poll(void) {
     if (*pending_gui) {
-        if (eq(pending_gui, "luma"))
+        if (eq(pending_gui, "berlyxoffice"))
+            open_app(OFFICE);
+        else if (eq(pending_gui, "luma"))
             open_app(LUMA);
         else
             gui_start(fmt("/Home/.fix/%s.lua", pending_gui));
@@ -266,7 +312,11 @@ void luma_poll(void) {
     }
 }
 bool gui_request_close(int id) {
-    if (id < KESH || id > LUMA)
+    if (id == OFFICE && !window_for(id)->failed) {
+        office.closing = true;
+        return true;
+    }
+    if (id != LUMA)
         return false;
     Window *g = window_for(id);
     if (g->failed || g->client.state != TASK_UI)
@@ -275,6 +325,8 @@ bool gui_request_close(int id) {
     return true;
 }
 void gui_close(int id) {
+    if (id == OFFICE)
+        memset(&office, 0, sizeof office);
     Window *g = window_for(id);
     release_task(&g->client);
     memset(g, 0, sizeof *g);
@@ -300,6 +352,15 @@ void gui_draw(int x, int y, int w, int h) {
     Window *g = current();
     if (!g->client.state && !g->failed) {
         int index = app == STORE ? 0 : app - SCRIPT;
+        if (app == OFFICE) {
+            if (!office_launcher()) {
+                g->failed = true;
+                copy(g->error, "Install with fix install berlyxoffice");
+                return;
+            }
+            copy(script_path[index], "/Home/.fix/office.lua");
+            script_dir[index] = HOME;
+        }
         if (app == LUMA) {
             int i = package_script("luma");
             unsigned char actual[32] = {0};
@@ -331,13 +392,6 @@ void gui_draw(int x, int y, int w, int h) {
         }
     }
     int m = g == &store ? mask() : 0, flags = !!prefs.dark + 2 * !!prefs.farsi;
-    if (app == OFFICE)
-        for (int i = 0; i < 6; i++) {
-            if (installed(8 + i) >= 0)
-                m |= 1 << i;
-            if (running & (1u << (KESH + i)))
-                m |= 1 << (6 + i);
-        }
     if (!g->failed && (w != g->width || h != g->height || flags != g->flags || m != g->mask ||
                        g->accent != (int)accent)) {
         bool first = !g->width;

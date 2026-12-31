@@ -70,12 +70,6 @@ const char *app_name(int id) {
                                            {"Color studio", "رنگ‌ها"},
                                            {"Word count", "شمارش واژه"},
                                            {"BerlyxOffice", "برلیکس آفیس"},
-                                           {"Kesh", "کش"},
-                                           {"Khoon", "خون"},
-                                           {"Chin", "چین"},
-                                           {"Nevis", "نویس"},
-                                           {"Neshoon", "نشون"},
-                                           {"Vizi", "ویزی"},
                                            {"Luma", "لوما"}};
     return names[id][!!prefs.farsi];
 }
@@ -219,12 +213,6 @@ static void window(void) {
     case PALETTE:
     case WORDS:
     case OFFICE:
-    case KESH:
-    case KHOON:
-    case CHIN:
-    case NEVIS:
-    case NESHOON:
-    case VIZI:
     case LUMA:
     case SCRIPT:
     case STORE:
@@ -712,12 +700,6 @@ void wheel(int amount) {
     case PALETTE:
     case WORDS:
     case OFFICE:
-    case KESH:
-    case KHOON:
-    case CHIN:
-    case NEVIS:
-    case NESHOON:
-    case VIZI:
     case LUMA:
     case SCRIPT:
     case STORE:
@@ -858,6 +840,7 @@ void desktop_start(void) {
         web_poll();
         abi_poll();
         luma_poll();
+        office_poll();
         page_poll();
         if (ticks != last) {
             network_poll();

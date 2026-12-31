@@ -38,7 +38,7 @@ build/obweb: $(B)/quickjs/lib.a gui/web.c gui/web.h gui/page.js gui/channel.h ve
 	python3 -c 'print(",".join(map(str,open("vendor/sdk/typed.min.js","rb").read()))+",")' >$(B)/typed.inc
 	python3 -c 'print(",".join(map(str,open("gui/page.js","rb").read()))+",")' >$(B)/page.inc
 	$(MUSL_CC) -Os -I. -I$(B) -I$(B)/quickjs -static -no-pie -s gui/web.c $< -lm -o $@
-$(B)/sdk.h: $(shell find gui/berlyxoffice -name "*.lua") build/obtop build/obweb
+$(B)/sdk.h: build/obtop build/obweb
 build/fix: fix/launcher.c | $(B)
 	$(MUSL_CC) -Os -fPIE -pie -s $< -o $@
 $(B)/sdk.h: $(shell find vendor/terminal -type f) $(wildcard vendor/ports/* vendor/mpv/* vendor/additional/*) $(B)/ca.bin fix/OpenBerlyx.mk $(B)/wall.raw tools/sdk.py $(wildcard vendor/sdk/*) $(shell find vendor/pkgsrc -type f) fix/native.py build/fix
@@ -177,7 +177,7 @@ $(B)/assets.o: build/drive
 $(B)/prefix.inc: vendor/firefox/nsHtml5NamedCharactersInclude.inc tools/entity_prefix.py | $(B)
 	python3 tools/entity_prefix.py >$@
 $(B)/desktop/entities.o: $(B)/prefix.inc
-$(B)/ports.inc: tools/ports.py $(wildcard gui/apps/*.lua) | $(B)
+$(B)/ports.inc: Makefile tools/ports.py $(wildcard gui/apps/*.lua) | $(B)
 	python3 tools/ports.py >$@
 $(B)/desktop/ports.o: $(B)/ports.inc
 $(B)/transfer.inc: tools/transfer.py | $(B)

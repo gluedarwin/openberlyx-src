@@ -1,1 +1,0 @@
-"""Small, local project editors."""
