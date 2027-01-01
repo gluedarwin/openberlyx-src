@@ -63,7 +63,7 @@ class Guest:
         time.sleep(.065)
 
     def type(self, line, enter=True):
-        mapping = {'(': ('shift', '9'), ')': ('shift', '0'), ';': ('semicolon',),
+        mapping = {'"': ('shift', 'apostrophe'), ':': ('shift','semicolon'), '[': ('bracket_left',), ']': ('bracket_right',), ',': ('comma',), '(': ('shift', '9'), ')': ('shift', '0'), ';': ('semicolon',),
                    '{': ('shift', 'bracket_left'), '}': ('shift', 'bracket_right'),
                    '=': ('equal',), '+': ('shift','equal'), '|': ('shift', 'backslash'), "'": ('apostrophe',), '-': ('minus',), ' ': ('spc',), '<': ('shift','comma'), '>': ('shift', 'dot'), '/': ('slash',),
                    '.': ('dot',), '\n': ('ret',)}

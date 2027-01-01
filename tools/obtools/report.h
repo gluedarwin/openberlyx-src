@@ -16,6 +16,6 @@ typedef struct {
     uint32_t mem, available, slots, capacity, storage, diskWrites, pci[32], rx, tx;
     uint64_t uptime;
     char address[32], router[32], dns[32], status[48];
-    ProcessInfo procs[8];
+    ProcessInfo procs[12];
 } Report;
 #endif

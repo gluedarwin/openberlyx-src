@@ -14,7 +14,7 @@ typedef struct {
     struct udp_pcb *udp;
     struct raw_pcb *raw;
     bool used, opening, established, fin, listening;
-    int family, parent, hop, unix_id, peer_id;
+    int family, parent, hop, unix_id, peer_id, pair, kind;
     bool bound, control, dual;
     int packet_type;
     byte ll_address[20];
@@ -130,6 +130,11 @@ static err_t accepted(void *arg, struct tcp_pcb *pcb, err_t e) {
 }
 void socket_drop(File *f) {
     Socket *s = sockets + f->channel;
+    if (s->pair) {
+        Socket *other = sockets + s->pair - 1;
+        other->pair = 0;
+        other->fin = true;
+    }
     if (s->raw)
         raw_remove(s->raw);
     if (s->bound && s->unix_id > 0 && ramfile[s->unix_id])
@@ -211,6 +216,22 @@ int socket_create(U family, U mode, U protocol) {
     }
     return -23;
 }
+// Rust's process launcher needs an AF_UNIX error channel closed on exec.
+int socket_pair(U family, U type, U protocol, int *out) {
+    int kind = type & 15;
+    if (family != 1 || protocol || (kind != 1 && kind != 5) || type & ~0x8080fULL)
+        return -95;
+    int n = 0;
+    for (int i = 0; i < LEN(sockets) && n < 2; i++)
+        if (!sockets[i].used)
+            out[n++] = i;
+    if (n < 2)
+        return -23;
+    for (int k = 0; k < 2; k++)
+        sockets[out[k]] = (Socket){.family=1, .used=true, .established=true,
+                                   .kind=kind, .pair=out[1-k]+1};
+    return 0;
+}
 int socket_ready(File *f) {
     Socket *s = sockets + f->channel;
     int flags = 0;
@@ -226,6 +247,8 @@ int socket_ready(File *f) {
         flags |= 17;
     if (s->packet || s->size)
         flags |= 1;
+    if (s->kind)
+        return flags | (s->pair && sockets[s->pair-1].size + 2 < sizeof s->ring ? 4 : 0);
     if (s->family == 1 || s->family == 17 || s->raw || s->udp ||
         (s->established && s->tcp && tcp_sndbuf(s->tcp)))
         flags |= 4;
@@ -374,6 +397,40 @@ long socket_io(File *f, U data, U n, bool write, int flags, U addr, U len) {
         return -s->error;
     if (!n)
         return 0;
+    if (s->kind) {
+        if (write && !s->pair)
+            return -32;
+        Socket *q = write ? sockets + s->pair - 1 : s;
+        unsigned hdr = s->kind == 5 ? 2 : 0;
+        if (write) {
+            unsigned room = sizeof q->ring - q->size;
+            if (hdr && n > sizeof q->ring - hdr)
+                return -90;
+            if (!room || (hdr && n + hdr > room))
+                return defer(f, flags);
+            n = MIN(n, room);
+            if (from_user(q->ring + q->size + hdr, data, n))
+                return -14;
+            if (hdr)
+                memcpy(q->ring + q->size, &n, hdr);
+            q->size += n + hdr;
+        } else {
+            if (!q->size)
+                return s->fin ? 0 : defer(f, flags);
+            uint16_t bytes = q->size;
+            if (hdr)
+                memcpy(&bytes, q->ring, hdr);
+            n = MIN(n, bytes);
+            if (to_user(data, q->ring + hdr, n))
+                return -14;
+            if (!(flags & 2)) {
+                unsigned consumed = hdr ? hdr + bytes : n;
+                q->size -= consumed;
+                memmove(q->ring, q->ring + consumed, q->size);
+            }
+        }
+        return n;
+    }
     if (s->family == 1) {
         if (write)
             return unix_send(s, data, n, addr, len);

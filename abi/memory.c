@@ -5,9 +5,21 @@
 #define NX (1ULL << 63)
 #define PHYS 0x000ffffffffff000ULL
 #define LIMIT 0x80000000ULL
-#define POOL (USER_MIB * 256)
-static byte arena[POOL][PAGE] __attribute__((aligned(PAGE)));
-static byte used[POOL];
+// Developer boots use a checked firmware extent outside the compiler image.
+static int pool_pages = USER_MIB * 256;
+static byte low[USER_MIB * 256][PAGE] __attribute__((aligned(PAGE)));
+static byte (*arena)[PAGE] = low;
+static byte used[768 * 256];
+unsigned user_total_kib(void) { return pool_pages * 4; }
+bool rust_memory(void) {
+    extern void *model_region(U, U);
+    void *pool = model_region(0x88000000ULL, sizeof used * PAGE);
+    if (!pool || task)
+        return false;
+    arena = pool;
+    pool_pages = LEN(used);
+    return true;
+}
 static unsigned cursor;
 int swap_used;
 extern byte ramdisk[512][PAGE];
@@ -33,12 +45,12 @@ static int page_out(U *pte) {
     return 0;
 }
 static int reserve(void) {
-    for (int k = 0; k < POOL; k++) {
+    for (int k = 0; k < pool_pages; k++) {
         if (!used[cursor]) {
             used[cursor] = 1;
             return cursor;
         }
-        cursor = (cursor + 1) % POOL;
+        cursor = (cursor + 1) % pool_pages;
     }
     if (!swap_active || swap_used >= 511)
         return -1;
@@ -88,9 +100,13 @@ static U *entry(U addr, bool make) {
     for (int shift = 39; shift > 12; shift -= 9) {
         U *e = &tab[(addr >> shift) & 511];
         if (!*e) {
-            if (!make || task->ntables >= PT_COUNT)
+            if (!make || shift != 21)
                 return NULL;
-            *e = (U)task->table[task->ntables++] | 7;
+            int frame = reserve();
+            if (frame < 0)
+                return NULL;
+            memset(arena[frame], 0, PAGE);
+            *e = (U)arena[frame] | 7;
         }
         if (*e & 128)
             return NULL;
@@ -102,7 +118,7 @@ static U bits(int perm) {
     return 1 | (perm ? 4 : 0) | ((perm & 2) ? 2 : 0) | ((perm & 4) ? 0 : NX);
 }
 static bool valid(U a, U n) {
-    return !(a & 4095) && a >= 0x200000 && a < LIMIT && n && n <= POOL * PAGE && n <= LIMIT - a;
+    return !(a & 4095) && a >= 0x200000 && a < LIMIT && n && n <= (U)pool_pages * PAGE && n <= LIMIT - a;
 }
 static void free_page(U *p) {
     if (!p || !*p)
@@ -208,7 +224,7 @@ static bool available_at(U a, U n) {
     return true;
 }
 long berlyx_utils_map(U addr, U n, int prot, int flags, int fd, U off) {
-    if (!n || n > POOL * PAGE || off % PAGE)
+    if (!n || n > (U)pool_pages * PAGE || off % PAGE)
         return -22;
     const byte *src = NULL;
     U size = 0;
@@ -250,7 +266,7 @@ long berlyx_utils_map(U addr, U n, int prot, int flags, int fd, U off) {
 }
 // musl realloc uses MREMAP_MAYMOVE for large anonymous allocations.
 long resize_mapping(U addr, U old, U size, U flags) {
-    if (!valid(addr, old) || !size || size > POOL * PAGE || (flags & ~1ULL))
+    if (!valid(addr, old) || !size || size > (U)pool_pages * PAGE || (flags & ~1ULL))
         return -22;
     old = (old + 4095) & ~4095ULL;
     size = (size + 4095) & ~4095ULL;
@@ -301,6 +317,7 @@ void release_task(Task *t) {
                     U *pt = (U *)(dirs[k] & PHYS);
                     for (int l = 0; l < 512; l++)
                         free_page(pt + l);
+                    used[((U)pt - (U)arena) / PAGE] = 0;
                 }
         }
     memset(t, 0, sizeof *t);
@@ -353,7 +370,7 @@ void move_task(Task *dest, Task *src) {
     release_task(dest);
     memcpy(dest, src, sizeof *src);
     U delta = (U)dest - (U)src;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 2; i++)
         for (int j = 0; j < 512; j++) {
             U *p = &dest->table[i][j];
             if (*p && !(*p & 128))
@@ -365,7 +382,7 @@ void move_task(Task *dest, Task *src) {
 
 unsigned user_free_kib(void) {
     unsigned pages = 0;
-    for (int i = 0; i < POOL; i++)
+    for (int i = 0; i < pool_pages; i++)
         pages += !used[i];
     return pages * 4;
 }

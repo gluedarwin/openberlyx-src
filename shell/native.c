@@ -8,11 +8,11 @@ int cwd = HOME;
 static struct session {
     char output[128][256], line[256], history[16][256];
     unsigned count, hist;
-    int recall, pos, folder, scroll;
+    int recall, pos, folder, scroll, console;
 } sessions[4];
-static int active, total = 1, elf_tab;
+static int active, total = 1;
 static bool owns_elf(void) {
-    return cli_active() && elf_tab == active;
+    return cli_active();
 }
 void terminal_bar(int x, int y) {
     for (int i = 0; i < total; i++)
@@ -26,21 +26,26 @@ void terminal_action(int id) {
             notice("Four terminal tabs are open");
             return;
         }
+        bool used[LEN(sessions)] = {0};
+        for (int i = 0; i < total; i++)
+            used[sessions[i].console] = true;
+        int free_id = 0;
+        while (used[free_id])
+            free_id++;
         active = total++;
         memset(&sessions[active], 0, sizeof sessions[0]);
         sessions[active].folder = HOME;
+        sessions[active].console = free_id;
         if (app != TERMINAL)
             open_app(TERMINAL);
     } else if (id == CLOSE) {
         if (owns_elf())
             cli_key(ESC, "");
-        else if (cli_active() && active < elf_tab)
-            elf_tab--;
         for (int i = active; i < total - 1; i++)
             sessions[i] = sessions[i + 1];
         if (!--total) {
             total = 1;
-            active = 0;
+            active = cli_session = 0;
             cwd = HOME;
             memset(sessions, 0, sizeof sessions);
             running &= ~(1u << TERMINAL);
@@ -50,6 +55,7 @@ void terminal_action(int id) {
         active = MIN(active, total - 1);
     } else if (id >= SELECT_TERMINAL && id < SELECT_TERMINAL + total)
         active = id - SELECT_TERMINAL;
+    cli_session = sessions[active].console;
     cwd = sessions[active].folder;
     if (nodes[cwd].kind != DIR)
         cwd = HOME;
@@ -84,7 +90,11 @@ static void say(const char *s) {
 }
 static void elf_output(const char *s) {
     int saved = active;
-    active = elf_tab;
+    for (active = 0; active < total && sessions[active].console != cli_session; active++) {}
+    if (active == total) {
+        active = saved;
+        return;
+    }
     // BusyBox clear/reset and watch issue ANSI controls in line mode.
     char visible[256];
     int used = 0;
@@ -191,10 +201,9 @@ static void execute(char *input) {
         return;
     if (eq(cmd, "berlyx-utils") || eq(cmd, "busybox") || eq(cmd, "gui")) {
         if (cli_active()) {
-            say("A berlyx-utils command is already running in another tab");
+            say("A command is already running in this tab");
             return;
         }
-        elf_tab = active;
         abi_command(cmd, input, elf_output);
         return;
     }
@@ -202,7 +211,6 @@ static void execute(char *input) {
         char list[] = "list";
         cmd = "fix";
         if (!*input) {
-            elf_tab = active;
             if (cli_active())
                 say("Finish the current terminal job first");
             else
@@ -242,11 +250,10 @@ static void execute(char *input) {
                   (eq(cmd, "uname") && !*input) || (eq(cmd, "date") && !*input) ||
                   (eq(cmd, "time") && !*input);
     if (!native && !cli_active()) {
-        elf_tab = active;
         if (abi_direct(cmd, input, elf_output))
             return;
     } else if (!native && cli_active() && !eq(cmd, "cd") && !eq(cmd, "pwd") && !eq(cmd, "help")) {
-        say("Finish the command in the other tab first");
+        say("Finish the current command first");
         return;
     }
     char *a = word(&input), *b = word(&input);
@@ -368,8 +375,11 @@ void source_request(const char *port, int action) {
         }
     }
     if (cli_active()) {
-        notice("Finish the current terminal job first");
-        return;
+        if (total == LEN(sessions)) {
+            notice("Select an idle terminal tab");
+            return;
+        }
+        terminal_action(NEW_TERMINAL);
     }
     int separators = 0;
     const char *name = NULL;
@@ -408,8 +418,11 @@ void source_request(const char *port, int action) {
 }
 void source_action(int id) {
     if (cli_active()) {
-        notice("Finish the current terminal job first");
-        return;
+        if (total == LEN(sessions)) {
+            notice("Select an idle terminal tab");
+            return;
+        }
+        terminal_action(NEW_TERMINAL);
     }
     const char *command =
         id == 8    ? "fix install misc/figlet"

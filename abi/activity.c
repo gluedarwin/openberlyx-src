@@ -37,18 +37,22 @@ void snapshot(Activity *out, unsigned uid) {
     out->uptime = ticks;
     out->cpu = CLAMP(load_samples[59], 0, 100);
     out->total = ram_mb * 1024;
-    out->used = (U)kernel_end / 1024 - user_free_kib();
+    out->used = (U)kernel_end / 1024 - USER_MIB * 1024 + user_total_kib() - user_free_kib();
+    if (user_total_kib() > USER_MIB * 1024)
+        out->used += USER_MIB * 1024 + (RUST_SDK_BYTES + 1023) / 1024;
+    if (image_get("/usr/src/berlyxoffice/Cargo.toml"))
+        out->used += (OFFICE_SOURCE_BYTES + 1023) / 1024;
     out->video = scanout_kib();
     out->vram = vram_kib();
     out->rx = rx;
     out->tx = tx;
-    out->capacity = LARGE_FILES * (TEMP_SIZE / 1024);
+    out->capacity = FILE_POOL / 1024;
     for (int i = FIRST; i < SLOTS; i++) {
         if (nodes[i].kind && ramfile[i])
             continue;
         out->capacity += SIZE / 1024;
         if (nodes[i].kind) {
-            out->allocated += (nodes[i].len >= SIZE ? TEMP_SIZE : SIZE) / 1024;
+            out->allocated += (nodes[i].len / SIZE + 1) * (SIZE / 1024);
             out->payload += nodes[i].len;
         }
     }
@@ -65,7 +69,7 @@ void snapshot(Activity *out, unsigned uid) {
         p->uid = t->domain.uid;
         p->nice = t->domain.nice;
         p->window = id;
-        p->background = id ? app != id : t->daemon || app != TERMINAL;
+        p->background = id ? app != id : t->daemon || app != TERMINAL || t->console != cli_session;
         p->start = t->domain.started;
         p->killable = t->pid != 1 && t->state != TASK_ZOMBIE && t->state != TASK_EXIT &&
                       (!uid || uid == t->domain.uid);

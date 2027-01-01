@@ -1,5 +1,6 @@
 #include "tools/obtools/report.h"
 #include "internal.h"
+_Static_assert(LEN(((Report *)0)->procs) == PROCESSES, "process report capacity");
 long read_report(U dest, U len) {
     if (len != sizeof(Report))
         return -22;

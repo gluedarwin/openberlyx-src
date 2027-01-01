@@ -55,7 +55,11 @@ void system_init(void) {
     dir(dir(dir(usr, "share"), "mk"), "sys");
     dir(dir(lib, "python3.12"), "lib-dynload");
     dir(dir(lib, "tcc"), "include");
-    dir(ROOT, "lib");
+    int syslib = dir(ROOT, "lib");
+    if (image_get("/bin/rustc")) {
+        int target = dir(dir(syslib, "rustlib"), "x86_64-unknown-linux-musl");
+        dir(dir(target, "lib"), "self-contained");
+    }
     int include = dir(usr, "include");
     const char *headers[] = {"arpa", "bits", "net", "netinet", "netpacket", "scsi", "sys"};
     for (int i = 0; i < LEN(headers); i++)

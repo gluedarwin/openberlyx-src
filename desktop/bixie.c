@@ -135,7 +135,11 @@ void bixie_init(void) {
     if (!regions[0])
         return;
     logline("Bixie native model memory ready");
+    char rust[4] = {0};
+    bool compiler = fw("opt/ob/rust", rust, sizeof rust) == 1 && rust[0] == '1';
     for (int i = 1; i <= 6; i++) {
+        if (i == 2 && compiler)
+            continue; // developer memory occupies this model's address range
         uint64_t addr = i == 1 ? 0x40000000ULL : i == 2 ? 0x60000000ULL : 0x100000000ULL;
         regions[i] = model_region(addr, qwen_space(qwen + i - 1));
         if (regions[i])

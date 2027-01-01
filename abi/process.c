@@ -12,8 +12,10 @@ Task *find_pid(int pid) {
 }
 static void unpark(Task *t) {
     Task *p = find_pid(t->vparent);
-    if (p && p->state == TASK_VFORK)
+    if (p && !t->vthread && p->state == TASK_VFORK)
         p->state = TASK_RUN;
+    if (p && t->vthread && p->threads[t->vthread].state == TASK_VFORK)
+        p->threads[t->vthread].state = TASK_RUN;
     t->vparent = 0;
 }
 static int fork_task(U flags, U sp, U child_tid) {
@@ -21,7 +23,7 @@ static int fork_task(U flags, U sp, U child_tid) {
     if ((flags & 255) != 17 || (flags & ~0x012041ffULL) || ((flags & 256) && !(flags & 0x4000)))
         return -38;
     Task *p = task, *c = NULL;
-    for (int i = 1; i < PROCESSES; i++)
+    for (int i = CLI_COUNT; i < PROCESSES; i++)
         if (!processes[i].pid) {
             c = &processes[i];
             break;
@@ -66,6 +68,7 @@ static int fork_task(U flags, U sp, U child_tid) {
     }
     if (flags & 0x4000) {
         c->vparent = p->pid;
+        c->vthread = p->active_thread;
         p->state = TASK_VFORK;
     }
     return c->pid;
@@ -189,6 +192,7 @@ static int exec_task(U pathptr, U argv, U env) {
     memcpy(staging.domain.cmdline, fresh.cmdline, sizeof fresh.cmdline);
     staging.domain.cmdlen = fresh.cmdlen;
     staging.pid = old->pid;
+    staging.console = old->console;
     staging.daemon = old->daemon;
     staging.bytes_in = old->bytes_in;
     staging.bytes_out = old->bytes_out;
@@ -209,7 +213,7 @@ static long wait_for(int pid, U status, int options, U usage) {
     if (options & ~11)
         return -22;
     bool has = false;
-    for (int i = 1; i < PROCESSES; i++) {
+    for (int i = CLI_COUNT; i < PROCESSES; i++) {
         Task *c = processes + i;
         if (!c->pid || c->ppid != task->pid || (pid > 0 && pid != c->pid))
             continue;
@@ -370,7 +374,7 @@ long process_call(Frame *r) {
         return -38;
     if (r->ax == 56 && (r->di & 0x10000))
         return clone_thread(r);
-    if (task->workers && r->ax >= 56 && r->ax <= 59)
+    if (task->workers && r->ax == 59)
         return -11;
     switch (r->ax) {
     case 56:
@@ -405,13 +409,15 @@ static void retire(Task *t) {
     if (p)
         notify_task(p, 17);
     int pid = t->pid, status = t->status, ppid = t->ppid, sig = t->sig, peak = t->peak;
-    for (int i = 1; i < PROCESSES; i++)
+    for (int i = CLI_COUNT; i < PROCESSES; i++)
         if (processes[i].ppid == pid)
-            processes[i].ppid = t->daemon ? 1 : 100;
+            processes[i].ppid = t->daemon ? 1 : processes[t->console].pid;
     bool reap = t->daemon && !p;
+    int console = t->console;
     release_task(t);
     if (reap)
         return;
+    t->console = console;
     t->state = TASK_ZOMBIE;
     t->pid = pid;
     t->ppid = ppid;
@@ -438,10 +444,12 @@ static void schedule_thread(Task *t, int budget) {
         run_task(t, budget);
 }
 void processes_poll(void) {
+    int selected = cli_session;
     for (int i = 0; i < PROCESSES; i++) {
         Task *t = processes + i;
         if (!t->pid)
             continue;
+        cli_session = t->console;
         Domain *d = &t->domain;
         if (d->alarm && ticks >= d->alarm) {
             d->alarm = d->interval ? ticks + d->interval : 0;
@@ -471,7 +479,8 @@ void processes_poll(void) {
             if (t->state == TASK_DONE && !t->workers)
                 t->state = TASK_EXIT;
         }
-        if (i && t->state == TASK_EXIT)
+        if (i >= CLI_COUNT && t->state == TASK_EXIT)
             retire(t);
     }
+    cli_session = selected;
 }

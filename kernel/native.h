@@ -91,7 +91,8 @@ struct settings {
 extern struct settings prefs;
 extern uint32_t desktop_flags;
 extern struct node nodes[SLOTS];
-enum { LARGE_FILES = 32, TEMP_SIZE = 2 * 1024 * 1024 };
+enum { BANK_BYTES = 2 * 1024 * 1024, FILE_POOL = 32 * BANK_BYTES, UNITS = FILE_POOL / SIZE };
+bool change_bytes(int id, size_t offset, const char *data, size_t count, size_t length);
 extern char *files[SLOTS];
 void reset_file_slot(int id);
 extern bool mounted, can_install;

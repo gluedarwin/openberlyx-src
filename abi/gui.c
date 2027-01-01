@@ -45,7 +45,22 @@ static int package_script(const char *name) {
     const char *prefix = fmt("%s/%s\n", eq(name, "luma") ? "devel" : "lua", name);
     return !strncmp(files[record], prefix, strlen(prefix)) ? src : -1;
 }
+// A locally compiled suite is a single ELF and speaks the window protocol directly.
+static int office_binary(void) {
+    int dir = lookup(HOME, ".fix");
+    if (dir < FIRST || nodes[dir].kind != DIR || !desktop_access(dir, 1))
+        return -1;
+    int entry = lookup(dir, ".berlyxoffice");
+    const char *prefix = "misc/berlyxoffice\nrust-local\n";
+    if (entry < FIRST || nodes[entry].kind != TEXT || !desktop_access(entry, 4) ||
+        strncmp(files[entry], prefix, strlen(prefix)))
+        return -1;
+    int id = lookup(dir, "berlyxoffice");
+    return id >= FIRST && nodes[id].kind == TEXT && desktop_access(id, 5) ? id : -1;
+}
 bool office_launcher(void) {
+    if (office_binary() >= FIRST)
+        return true;
     int dir = lookup(HOME, ".fix");
     if (dir < FIRST || nodes[dir].kind != DIR || !desktop_access(dir, 1))
         return false;
@@ -225,7 +240,7 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
     if (is_luma(g) && g->open == 80) {
         g->open = 0;
         used = 0;
-        if (cli_active()) {
+        if (luma_running()) {
             luma_busy = true;
             luma_line("A terminal command is already running");
             luma_line("berlyx-utils exit 1");
@@ -235,8 +250,7 @@ static void dispatch(Window *g, int kind, int x, int y, int key, const char *tex
         }
     } else if (is_luma(g) && g->open == 82) {
         g->open = 0;
-        if (cli_active())
-            cli_key(ESC, "");
+        luma_cancel();
     }
     if (kind != 1 && g != &store && g->open == 70) {
         g->open = 0;
@@ -304,7 +318,7 @@ void luma_poll(void) {
             gui_start(fmt("/Home/.fix/%s.lua", pending_gui));
         pending_gui[0] = 0;
     }
-    if (luma_busy || (luma_job && !cli_active())) {
+    if (luma_busy || (luma_job && !luma_running())) {
         luma_busy = false;
         luma_job = false;
         if (IDE->client.state == TASK_UI)
@@ -380,10 +394,21 @@ void gui_draw(int x, int y, int w, int h) {
         }
         char *argv[] = {"/bin/obgui", g == &store ? "--store" : script_path[index]};
         g->error[0] = 0;
-        int rc = spawn(&g->client, image_get(argv[0]), argv, 1 + !!argv[1][0],
+        const Image *program = image_get(argv[0]);
+        Image local;
+        int elf = app == OFFICE ? office_binary() : -1;
+        if (elf >= FIRST) {
+            copy(local.path, "/Home/.fix/berlyxoffice");
+            local.data = (byte *)files[elf];
+            local.size = nodes[elf].len;
+            program = &local;
+            argv[0] = local.path;
+            argv[1] = "--ob-window";
+        }
+        int rc = spawn(&g->client, program, argv, 1 + !!argv[1][0],
                        g != &store && script_path[index][0] ? script_dir[index] : cwd, report);
         if (rc) {
-            copy(g->error, fmt("Cannot start LuaJIT (%d)", rc));
+            copy(g->error, fmt("Cannot start application (%d)", rc));
             release_task(&g->client);
             g->failed = true;
         } else {

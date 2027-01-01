@@ -13,11 +13,15 @@ enum {
     STACK_TOP = 0x7fff0000,
     STACK_MAX = 8 * 1024 * 1024,
     PAGE = 4096,
-    PT_COUNT = 128,
-    PROCESSES = 8,
+    PT_COUNT = 4, // only the roots, allocate leaf tables on demand
+    PROCESSES = 12,
+    CLI_COUNT = 5, // four terminal consoles and Luma
+    SERVICE = CLI_COUNT,
     FD_COUNT = 64,
-    MAX_IMAGES = 4096,
+    MAX_IMAGES = 5120,
     USER_MIB = 208,
+    RUST_SDK_BYTES = 570507668,
+    OFFICE_SOURCE_BYTES = 30492754,
     PATH_MAX_OB = 384
 };
 typedef struct {
@@ -76,7 +80,7 @@ typedef struct Task {
     U cloexec, robust, child_tid, deadline, prior_mask;
     bool suspended, daemon;
     int rendezvous;
-    int ppid, sig, vparent;
+    int ppid, sig, vparent, vthread, console;
     Domain domain;
     U bytes_in, bytes_out;
     File *fd[FD_COUNT];
@@ -90,11 +94,15 @@ extern U all_user_cycles;
 int tty_control(U, U);
 bool tty_write(byte);
 bool console_input(const Task *t);
-unsigned user_free_kib(void);
+unsigned user_free_kib(void), user_total_kib(void);
+bool rust_memory(void);
 long fetch_user(const char *, U, U, bool);
 extern Task *task, processes[PROCESSES];
+extern int cli_session;
+extern unsigned tty_uid[], tty_gid[];
 void socket_drop(File *f);
 int socket_create(U, U, U);
+int socket_pair(U, U, U, int *);
 int socket_ready(File *f);
 long socket_io(File *, U, U, bool, int, U, U);
 long socket_call(File *, Frame *);

@@ -1,6 +1,5 @@
 #include "internal.h"
 #include "web.h"
-extern unsigned console_uid, console_gid;
 extern bool write_bytes(int, const char *, size_t);
 enum {
     CONSOLE = -1,
@@ -51,6 +50,85 @@ static File *new_file(void) {
             return &descriptions[i];
     return NULL;
 }
+// POSIX record locks are process-owned. SQLite uses several distinct
+// single-byte locks above 1 GiB, independent of the current file length.
+typedef struct {
+    int node, pid, type;
+    U lo, hi;
+} Record;
+static Record records[128], revised[128];
+static int record_count;
+static void unlock_file(Task *t, File *f) {
+    if (f->node < FIRST)
+        return;
+    for (int i = record_count - 1; i >= 0; i--)
+        if (records[i].pid == t->pid && records[i].node == f->node)
+            records[i] = records[--record_count];
+}
+static long record_lock(File *f, U op, U ptr) {
+    struct {
+        short type, whence;
+        int pad;
+        U start, len;
+        int pid, tail;
+    } req;
+    if (from_user(&req, ptr, sizeof req))
+        return -14;
+    if (f->node < FIRST || req.type < 0 || req.type > 2 || req.whence ||
+        (long)req.start < 0 || (long)req.len < 0)
+        return -22;
+    if (op != 5 && ((req.type == 1 && !(f->flags & 3)) ||
+                    (req.type == 0 && (f->flags & 3) == 1)))
+        return -9;
+    U end = req.len ? req.start + req.len : ~0ULL;
+    int n = 0;
+    for (int i = 0; i < record_count; i++) {
+        Record r = records[i];
+        bool overlap = r.node == f->node && r.lo < end && req.start < r.hi;
+        if (overlap && r.pid != task->pid && req.type != 2 && (r.type || req.type)) {
+            if (op == 5) {
+                req.type = r.type;
+                req.pid = r.pid;
+                req.start = r.lo;
+                req.len = r.hi == ~0ULL ? 0 : r.hi - r.lo;
+                return to_user(ptr, &req, sizeof req);
+            }
+            if (op == 7)
+                task->state = TASK_RETRY;
+            return -11;
+        }
+        if (op == 5)
+            continue;
+        if (!overlap || r.pid != task->pid) {
+            if (n == LEN(records))
+                return -37;
+            revised[n++] = r;
+        } else {
+            if (r.lo < req.start) {
+                if (n == LEN(records))
+                    return -37;
+                revised[n++] = (Record){r.node, r.pid, r.type, r.lo, req.start};
+            }
+            if (end < r.hi) {
+                if (n == LEN(records))
+                    return -37;
+                revised[n++] = (Record){r.node, r.pid, r.type, end, r.hi};
+            }
+        }
+    }
+    if (op == 5) {
+        req.type = 2;
+        return to_user(ptr, &req, sizeof req);
+    }
+    if (req.type != 2) {
+        if (n == LEN(records))
+            return -37;
+        revised[n++] = (Record){f->node, task->pid, req.type, req.start, end};
+    }
+    memcpy(records, revised, n * sizeof(Record));
+    record_count = n;
+    return 0;
+}
 static void drop(File *f) {
     if (--f->refs)
         return;
@@ -67,6 +145,7 @@ static void drop(File *f) {
 void close_all(Task *t) {
     for (int i = 0; i < FD_COUNT; i++)
         if (t->fd[i]) {
+            unlock_file(t, t->fd[i]);
             drop(t->fd[i]);
             t->fd[i] = NULL;
         }
@@ -88,6 +167,7 @@ static int close_fd(U fd) {
     File *f = file(fd);
     if (!f)
         return -9;
+    unlock_file(task, f);
     drop(f);
     task->fd[fd] = NULL;
     task->cloexec &= ~(1ULL << fd);
@@ -534,18 +614,15 @@ static long io(File *f, U address, U n, bool write, U *pos) {
             return -13;
         if (f->flags & APPEND)
             *pos = length(f);
-        U capacity = TEMP_SIZE;
-        if (*pos >= capacity - 1)
+        if (*pos >= FILE_POOL - 1)
             return -27;
-        static char tmp[TEMP_SIZE];
-        if (*pos > nodes[id].len)
-            memset(tmp + nodes[id].len, 0, *pos - nodes[id].len);
-        memcpy(tmp, files[id], nodes[id].len);
-        n = MIN(n, capacity - 1 - *pos);
-        if (from_user(tmp + *pos, address, n))
+        // Complete the copy from user memory before changing any file data.
+        static char tmp[256 * 1024];
+        n = MIN(n, MIN(sizeof tmp, FILE_POOL - 1 - *pos));
+        if (from_user(tmp, address, n))
             return -14;
-        if (!write_bytes(id, tmp, MAX(*pos + n, length(f))))
-            return -5;
+        if (!change_bytes(id, *pos, tmp, n, MAX(*pos + n, length(f))))
+            return -28;
         task->bytes_out += n;
         *pos += n;
         return n;
@@ -570,8 +647,14 @@ static long io(File *f, U address, U n, bool write, U *pos) {
         return random_bytes(address, n);
     if (id == ZERO_DEV) {
         static byte zeros[4096];
-        n = MIN(n, sizeof zeros);
-        return to_user(address, zeros, n) ? -14 : (long)n;
+        U done = 0;
+        while (done < n) {
+            U step = MIN(n - done, sizeof zeros);
+            if (to_user(address + done, zeros, step))
+                return done ? (long)done : -14;
+            done += step;
+        }
+        return done;
     }
     if (id == VOID_DEV)
         return 0;
@@ -649,8 +732,8 @@ static int statfile(File *f, U dest) {
                     st.nlink++;
     } else if (n == CONSOLE) {
         st.rdev = 0x500;
-        st.uid = console_uid;
-        st.gid = console_gid;
+        st.uid = tty_uid[task->console];
+        st.gid = tty_gid[task->console];
     }
     st.blocks = (st.size + 511) / 512;
     return to_user(dest, &st, sizeof st);
@@ -928,6 +1011,23 @@ long fs_call(Frame *r) {
         task->bytes_in += len;
         return len;
     }
+    case 53: {
+        int pair[2], fd[2];
+        int first = next_fd(0);
+        if (first < 0 || next_fd(first+1) < 0)
+            return -24;
+        int result = socket_pair(a,b,c,pair);
+        if (result)
+            return result;
+        fd[0] = new_socket(pair[0],b);
+        fd[1] = new_socket(pair[1],b);
+        if (to_user(d,fd,sizeof fd)) {
+            close_fd(fd[0]);
+            close_fd(fd[1]);
+            return -14;
+        }
+        return 0;
+    }
     case 41: {
         int fd = next_fd(0);
         if (fd < 0)
@@ -1049,6 +1149,15 @@ long fs_call(Frame *r) {
     case 16:
         if (!f)
             return -9;
+        if (b == 0x5421 && (f->node == SOCKET || f->node == PIPE || f->fifo)) {
+            int on;
+            if (from_user(&on, c, sizeof on))
+                return -14;
+            f->flags = (f->flags & ~2048) | (on ? 2048 : 0);
+            return 0;
+        }
+        if (b == 0x541b && (f->node == PIPE || f->fifo))
+            return to_user(c, &pipes[f->channel].size, sizeof(int));
         if (f->node == SOCKET) {
             extern int net_ioctl(U, U);
             return net_ioctl(b, c);
@@ -1087,35 +1196,8 @@ long fs_call(Frame *r) {
             task->cloexec = (task->cloexec & ~(1ULL << a)) | ((c & 1) << a);
             return 0;
         }
-        if (b >= 5 && b <= 7) {
-            struct {
-                short type, whence;
-                int pad;
-                U start, len;
-                int pid, tail;
-            } lock;
-            if (from_user(&lock, c, sizeof lock))
-                return -14;
-            if (lock.type < 0 || lock.type > 2)
-                return -22;
-            if (lock.whence || lock.start || lock.len)
-                return -95;
-            if (b == 5) {
-                lock.type = 2;
-                for (int i = 0; i < LEN(descriptions); i++) {
-                    File *g = descriptions + i;
-                    if (g != f && g->refs && g->node == f->node && g->lock) {
-                        lock.type = g->lock - 1;
-                        break;
-                    }
-                }
-                return to_user(c, &lock, sizeof lock);
-            }
-            Frame req = {
-                .ax = 73, .di = a, .si = (lock.type == 2 ? 8 : 1 + lock.type) | (b == 6 ? 4 : 0)};
-            long k = extra_file_call(&req);
-            return k;
-        }
+        if (b >= 5 && b <= 7)
+            return record_lock(f, b, c);
         if (b == 3)
             return f->flags;
         if (b == 4) {
@@ -1149,7 +1231,7 @@ long fs_call(Frame *r) {
             return -9;
         if (b & ~1ULL)
             return -95;
-        if (!d || c >= TEMP_SIZE || d >= TEMP_SIZE - c)
+        if (!d || c >= FILE_POOL || d >= FILE_POOL - c)
             return -27;
         if (b == 1 || c + d <= length(f))
             return 0;
@@ -1169,12 +1251,9 @@ long fs_call(Frame *r) {
             return -13;
         if (permitted(f->node, 2) || meta[f->node].flags & 48)
             return -13;
-        if (b >= TEMP_SIZE)
+        if (b >= FILE_POOL)
             return -27;
-        static char tmp[TEMP_SIZE];
-        memset(tmp, 0, b);
-        memcpy(tmp, files[f->node], MIN(length(f), b));
-        return write_bytes(f->node, tmp, b) ? 0 : -5;
+        return change_bytes(f->node, 0, NULL, 0, b) ? 0 : -28;
     }
     case 82:
     case 264:
@@ -1384,7 +1463,7 @@ static long extra_file_call(Frame *r) {
     case 73: {
         if (!f)
             return -9;
-        if (f->node < 0)
+        if (f->node < 0 && !f->image)
             return -22;
         if (b & 8) {
             f->lock = 0;
@@ -1394,7 +1473,8 @@ static long extra_file_call(Frame *r) {
             return -22;
         for (int i = 0; i < LEN(descriptions); i++) {
             File *g = descriptions + i;
-            if (g != f && g->refs && g->node == f->node && g->lock && ((b & 2) || g->lock == 2)) {
+            if (g != f && g->refs && g->node == f->node && g->image == f->image &&
+                g->lock && ((b & 2) || g->lock == 2)) {
                 if (!(b & 4))
                     task->state = TASK_RETRY;
                 return -11;
@@ -1452,9 +1532,9 @@ static long extra_file_call(Frame *r) {
         if (task->domain.uid)
             return -1;
         if ((unsigned)b != ~0U)
-            console_uid = b;
+            tty_uid[task->console] = b;
         if ((unsigned)c != ~0U)
-            console_gid = c;
+            tty_gid[task->console] = c;
         return 0;
     }
     if (f->node < 0 || nodes[f->node].kind == PACKAGE)

@@ -1,16 +1,23 @@
 #include "abi.h"
 #include "desktop/apps.h"
 #include "internal.h"
-#define cli processes[0]
+// Console IDs remain stable when the shell closes or rearranges tabs.
+int cli_session;
+#define cli processes[cli_session]
 static Image local;
-static char queued[8][256];
-static int head, pending;
+static struct {
+    char lines[8][256];
+    int first, count;
+} queues[CLI_COUNT];
+#define queued queues[cli_session].lines
+#define head queues[cli_session].first
+#define pending queues[cli_session].count
 static void input(void) {
     if (!pending)
         return;
     for (int i = 0; i < PROCESSES; i++) {
         Task *t = processes + i;
-        if (t->state != TASK_INPUT)
+        if (t->console != cli_session || t->state != TASK_INPUT)
             continue;
         copy(t->input, queued[head]);
         add(t->input, "\n");
@@ -56,7 +63,7 @@ static int split(char *s, char **v) {
     return count;
 }
 static void finish(void) {
-    if (cli.state != TASK_EXIT)
+    if (!cli.pid || cli.state != TASK_EXIT)
         return;
     tty_reset();
     video_done();
@@ -65,14 +72,16 @@ static void finish(void) {
     if (cli.status)
         cli.print(fmt("berlyx-utils exit %d", cli.status));
     logline(fmt("ELF exit %d, peak %d KiB", cli.status, cli.peak * 4));
-    for (int i = 1; i < PROCESSES; i++) {
+    for (int i = CLI_COUNT; i < PROCESSES; i++) {
         Task *t = processes + i;
-        if (!t->pid)
+        if (!t->pid || t->console != cli_session)
             continue;
         if ((t->daemon ||
              (!cli.status && t->domain.sid != cli.domain.sid && t->state != TASK_ZOMBIE)) &&
             t->state != TASK_EXIT) {
             t->daemon = true;
+            t->console = SERVICE;
+            t->print = logline;
             if (t->ppid == cli.pid)
                 t->ppid = 1;
         } else
@@ -84,15 +93,19 @@ static void finish(void) {
     dirty = true;
 }
 void abi_poll(void) {
-    if (cli.pid && cli.state == TASK_EXIT)
-        finish();
-    if (!cli_active()) {
-        processes_poll();
-        return;
+    int selected = cli_session;
+    for (int i = 0; i < CLI_COUNT; i++) {
+        cli_session = i;
+        if (cli_active())
+            input();
     }
-    input();
+    cli_session = selected;
     processes_poll();
-    finish();
+    for (int i = 0; i < CLI_COUNT; i++) {
+        cli_session = i;
+        finish();
+    }
+    cli_session = selected;
 }
 void cli_key(int act, const char *s) {
     if (act == ESC) {
@@ -159,12 +172,26 @@ static void launch(char **v, int n, void (*print)(const char *)) {
         print(rc == -2 ? "ELF interpreter missing" : fmt("ELF load error %d", rc));
         return;
     }
+    logline(fmt("Console %d PID %d %s", cli_session, cli.pid, v[0]));
     run_task(&cli, 40);
     finish();
 }
+bool luma_running(void) {
+    return processes[CLI_COUNT - 1].state != TASK_EXIT;
+}
+void luma_cancel(void) {
+    int saved = cli_session;
+    cli_session = CLI_COUNT - 1;
+    if (cli_active())
+        cli_key(ESC, "");
+    cli_session = saved;
+}
 void luma_launch(char *line) {
+    int saved = cli_session;
+    cli_session = CLI_COUNT - 1;
     char *v[] = {"/bin/sh", "-c", line};
     launch(v, 3, luma_line);
+    cli_session = saved;
 }
 
 bool abi_direct(const char *cmd, char *args, void (*print)(const char *)) {
@@ -248,7 +275,9 @@ void start_init(void) {
         logline("Cannot launch init");
         return;
     }
+    init->console = SERVICE;
     init->pid = 1;
+    init->domain.sid = init->domain.pgid = 1;
     init->ppid = 0;
     init->domain.uid = init->domain.gid = init->domain.groups[0] = 0;
     init->daemon = true;

@@ -9,13 +9,14 @@ static struct {
     unsigned tty[9];
     char cell[ROWS][COLS + 1];
     int x, y, rows, state, param[6], index, save_x, save_y;
-} vt;
+} terminals[CLI_COUNT+1];
+#define vt terminals[cli_session]
 static void blank(int row) {
     memset(vt.cell[row], ' ', COLS);
 }
-unsigned console_uid, console_gid;
+unsigned tty_uid[CLI_COUNT+1], tty_gid[CLI_COUNT+1];
 void tty_reset(void) {
-    console_uid = console_gid = 1000;
+    tty_uid[cli_session] = tty_gid[cli_session] = 1000;
     memset(&vt, 0, sizeof vt);
     vt.tty[0] = 0x500;
     vt.tty[1] = 5;
@@ -26,7 +27,7 @@ void tty_reset(void) {
     vt.rows = height <= 720 ? 15 : ROWS;
 }
 bool tty_raw(void) {
-    return vt.owner && vt.owner->pid && vt.owner->state != TASK_ZOMBIE;
+    return vt.owner && vt.owner->pid && vt.owner->console == cli_session && vt.owner->state != TASK_ZOMBIE;
 }
 bool tty_echo(void) {
     return !!(vt.tty[3] & 8);

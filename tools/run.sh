@@ -1,7 +1,25 @@
 #!/bin/sh
 # QEMU uses one dedicated local image. No device passthrough or shared folders.
 set -eu
-mem=${OB_RAM_MB:-2048}
+if [ -n "${OB_OFFICE:-}" ]; then
+    OB_OFFICE=$(realpath "$OB_OFFICE")
+    case "$OB_OFFICE" in *,*) echo "Commas in Office paths are unsupported" >&2; exit 1 ;; esac
+    if [ -z "${OB_RUST:-}" ] || [ ! -f "$OB_OFFICE" ] || [ "$(sha256sum < "$OB_OFFICE" | cut -d' ' -f1)" != 897be1ccea34038ccd29cd23dfd8ddbee23fa3ef29812c5b1e60f77a22bee1bf ]; then
+        echo "Use the matching OfficeSource.ob and Rust.ob developer files." >&2
+        exit 1
+    fi
+fi
+if [ -n "${OB_RUST:-}" ]; then
+    OB_RUST=$(realpath "$OB_RUST")
+    case "$OB_RUST" in *,*) echo "Commas in SDK paths are unsupported" >&2; exit 1 ;; esac
+    if [ ! -f "$OB_RUST" ] || [ "$(sha256sum < "$OB_RUST" | cut -d' ' -f1)" != 3ccf53685f7001a5b715908848198d0d0b97bf63067f696bf67033c5bd3906de ]; then
+        echo "Rust.ob failed verification. Rebuild it with tools/rust_sdk.py." >&2
+        exit 1
+    fi
+    mem=${OB_RAM_MB:-4096}
+else
+    mem=${OB_RAM_MB:-2048}
+fi
 case "$mem" in ''|*[!0-9]*) echo "OB_RAM_MB must be an integer" >&2; exit 1 ;; esac
 if [ "$mem" -lt 1024 ] || [ "$mem" -gt 65536 ]; then
     echo "Choose between 1024 and 65536 MiB for OB_RAM_MB" >&2; exit 1
@@ -87,6 +105,16 @@ if [ -n "${OB_MODEL:-}" ]; then
 fi
 if [ -n "${OB_VOICE:-}" ]; then
     set -- "$@" -device "loader,file=$OB_VOICE,addr=0x59000000,force-raw=on"
+fi
+if [ -n "${OB_RUST:-}" ]; then
+    if [ "$mem" -lt 4096 ] || [ "${model:-}" = 2 ]; then
+        echo "The Rust SDK needs at least 4096 MiB and shares memory with Bixie 1.5B." >&2
+        exit 1
+    fi
+    if [ -n "${OB_OFFICE:-}" ]; then
+        set -- "$@" -device "loader,file=$OB_OFFICE,addr=0x83000000,force-raw=on" -fw_cfg name=opt/ob/office,string=1
+    fi
+    set -- "$@" -device "loader,file=$OB_RUST,addr=0x60000000,force-raw=on" -fw_cfg name=opt/ob/rust,string=1
 fi
 if [ -n "${OB_ELF:-}" ]; then set -- "$@" -fw_cfg "name=opt/ob/elf,file=$OB_ELF"; fi
 if [ "${OB_HID:-0}" = 1 ]; then

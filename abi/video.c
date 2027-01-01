@@ -3,13 +3,17 @@
 #include "desktop/draw.h"
 #include "internal.h"
 static Color frame[960 * 540];
-static int fw_px, fh_px;
+static int fw_px, fh_px, surface = -1;
 void video_done(void) {
+    if (surface != cli_session)
+        return;
+    surface = -1;
     fw_px = fh_px = 0;
     dirty = true;
 }
 long video_present(U ptr, U width, U height, long stride) {
-    if (task != processes || task->daemon)
+    if (cli_session >= CLI_COUNT || task != processes + cli_session || task->daemon ||
+        (surface >= 0 && surface != cli_session))
         return -1;
     if (!ptr) {
         video_done();
@@ -28,6 +32,7 @@ long video_present(U ptr, U width, U height, long stride) {
         w = MAX(1, w * 540 / h);
         h = 540;
     }
+    surface = cli_session;
     static Color row[4096];
     for (int y = 0; y < h; y++) {
         if (from_user(row, ptr + (y * height / h) * stride, width * 4))
@@ -43,7 +48,7 @@ long video_present(U ptr, U width, U height, long stride) {
     return 0;
 }
 bool video_draw(int x, int y, int w, int h) {
-    if (!fw_px || !fh_px || w <= 0 || h <= 0)
+    if (surface != cli_session || !fw_px || !fh_px || w <= 0 || h <= 0)
         return false;
     int dw = MIN(w, h * fw_px / fh_px), dh = MIN(h, w * fh_px / fw_px);
     if (!dw || !dh)

@@ -204,7 +204,7 @@ long berlyx_utils_call(Frame *r) {
         return a ? clock_value(0, a, true) : 0;
 
     case 99: {
-        U info[14] = {ticks / 1000, 0, 0, 0, USER_MIB * 1024 * 1024, user_free_kib() * 1024};
+        U info[14] = {ticks / 1000, 0, 0, 0, user_total_kib() * 1024, user_free_kib() * 1024};
         info[10] = 1;
         ((uint32_t *)info)[26] = 1;
         return to_user(a, info, sizeof info);
@@ -228,7 +228,13 @@ long berlyx_utils_call(Frame *r) {
     case 202:
         return thread_futex(r, (b & 256) ? seconds() : 0);
     case 324:
-        return a == 0 && !b ? 0 : -38; // MEMBARRIER_CMD_QUERY, no advertised commands
+        // Single-core scheduling. No sibling executes across this barrier.
+        if (b || (a && a != 8 && a != 16))
+            return -22;
+        if (!a)
+            return 8 | 16;
+        asm volatile("mfence" ::: "memory");
+        return 0;
     case 204: {
         U mask = 1;
         if (b < 8)

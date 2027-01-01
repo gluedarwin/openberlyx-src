@@ -203,6 +203,26 @@ void images_init(void) {
     const Image *lib = image_get("/usr/lib/libpython3.12.so.1.0");
     if (lib)
         attach("/lib/libpython3.12.so.1.0", lib->data, lib->data + lib->size);
+    // The optional read-only developer image is supplied at boot, like the OS.
+    char rust[4] = {0};
+    if (fw("opt/ob/rust", rust, sizeof rust) == 1 && rust[0] == '1') {
+        extern void *model_region(U, U);
+        const byte *sdk_files = model_region(0x60000000, RUST_SDK_BYTES);
+        if (sdk_files && !memcmp(sdk_files + 8, "/bin/cargo", 11) && rust_memory()) {
+            unpack(sdk_files, RUST_SDK_BYTES);
+            logline("Rust SDK attached");
+            char source[4] = {0};
+            if (fw("opt/ob/office", source, sizeof source) == 1 && source[0] == '1') {
+                const byte *src = model_region(0x83000000, OFFICE_SOURCE_BYTES);
+                if (src) {
+                    int start = nimages;
+                    unpack(src, OFFICE_SOURCE_BYTES);
+                    logline(fmt("BerlyxOffice source files: %d", nimages - start));
+                }
+            }
+        } else
+            logline("Rust SDK needs 4 GiB RAM and the matching compiler pack");
+    }
     logline(fmt("SDK attached: %d files", nimages));
     int size = fw("opt/ob/elf", imports, sizeof imports);
     const byte *p = imports;
@@ -291,6 +311,10 @@ int spawn(Task *t, const Image *img, char **args, int argc, int dir, void (*out)
         "GIT_TERMINAL_PROMPT=0",
         "GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt",
         "CC=gcc",
+        "RUSTC=/bin/rustc",
+        "CARGO_HOME=/Home/.cargo",
+        "CARGO_BUILD_JOBS=1",
+        "RUST_MIN_STACK=2097152",
         "CXX=g++",
         "C_INCLUDE_PATH=/usr/lib/gcc/x86_64-alpine-linux-musl/15.2.0/include",
         "CPLUS_INCLUDE_PATH=/usr/include/c++/15.2.0:/usr/include/c++/15.2.0/"
@@ -317,11 +341,15 @@ int spawn_env(Task *t, const Image *img, char **args, int argc, int dir, void (*
     t->dir = dir;
     t->ppid = 1;
     t->umask = 022;
-    t->pid = out ? 100 : 101;
+    t->console = SERVICE;
+    for (int i = 0; i < CLI_COUNT; i++)
+        if (t == processes + i)
+            t->console = i;
+    t->pid = !out ? 101 : t->console ? 101 + t->console : 100;
     domain_init(t, args, argc);
     // Only the embedded password verifier can start privileged on the console.
     if (!parent && argc &&
-        ((t == processes && img == image_get("/bin/dosu")) ||
+        ((t->console < CLI_COUNT && img == image_get("/bin/dosu")) ||
          (t == processes + PROCESSES - 1 && img == &images[0] && eq(args[0], "/bin/init"))))
         t->domain.uid = t->domain.gid = t->domain.groups[0] = 0;
     if (parent && parent != t && parent->pid && t != processes && out) {

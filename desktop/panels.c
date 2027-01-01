@@ -255,7 +255,7 @@ void panel_draw(int x, int y, int w, int h) {
         info(l, row + 56, w, tr("System", "سیستم"),
              "OpenBerlyx kernel + desktop + current live files");
         info(l, row + 112, w, tr("Capacity", "ظرفیت"),
-             fmt("%d free slots   •   2 MiB file limit   •   512 MiB disk", available()));
+             fmt("%d free slots   •   64 MiB shared file pool   •   512 MiB disk", available()));
         if (busy) {
             label(l, row + 205, BOLD, accent, "Checking disk and installing…");
             return;

@@ -1,0 +1,42 @@
+"""Check that a Python REPL survives a sibling raw TTY, fork/exec and tab removal."""
+import time
+from boot import boot, setup
+
+with boot(None) as vm:
+    try:
+        setup(vm)
+        vm.key("f2")
+        vm.expect("Open Terminal")
+        time.sleep(.6)
+        vm.type("python3 -i")
+        vm.expect("Python 3.12")
+        vm.type("n=304")
+        vm.key("ctrl","t")
+        vm.expect("Terminal tab 2 of 2")
+        vm.type("obtop")
+        vm.expect("Terminal raw mode")
+        vm.key("ctrl","t")
+        vm.expect("Terminal tab 3 of 3")
+        vm.type("fixpkg build par --offline --profile=size")
+        vm.expect("Custom build textproc/par -Os", 100)
+        vm.key("ctrl","t")
+        vm.expect("Terminal tab 4 of 4")
+        vm.type("obtop -b -n 1")
+        vm.expect("Storage")
+        vm.expect("Installed Par-", 240)
+        vm.wait(lambda: vm.log().count("ELF exit 0") == 2)
+        vm.type("exit")
+        vm.expect("Terminal tab 3 of 3")
+        vm.type("exit")
+        vm.expect("Terminal tab 2 of 2")
+        time.sleep(.6)
+        vm.key("q")
+        vm.wait(lambda: vm.log().count("ELF exit 0") == 3)
+        vm.type("exit")
+        vm.expect("Terminal tab 1 of 1")
+        vm.type("print(n+7)")
+        vm.expect("311")
+        assert "ELF fault" not in vm.log()
+        print("PASS four simultaneous sessions, raw input, child processes and REPL state")
+    finally:
+        print(vm.log()[-1600:])

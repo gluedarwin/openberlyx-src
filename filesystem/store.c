@@ -1,7 +1,8 @@
-/* Native volume v2. Alternating metadata and per-file blocks make each
+/* Native volume v3. Alternating metadata and per-file blocks make each
  * mutation independent. The last flushed catalogue is kept until commit. */
 #include "kernel/native.h"
 #include "web.h"
+#include <string.h>
 struct metadata meta[SLOTS];
 bool frozen, ramfile[SLOTS];
 uint32_t ob_time(void) {
@@ -20,35 +21,48 @@ static struct metadata fresh(int kind) {
 struct settings prefs;
 uint32_t desktop_flags;
 struct node nodes[SLOTS];
-static char slots[SLOTS][SIZE], large[LARGE_FILES * 2][TEMP_SIZE];
-static uint8_t staging[TEMP_SIZE];
+static char slots[SLOTS][SIZE], large[2][FILE_POOL];
+static uint8_t staging[SIZE];
 char *files[SLOTS];
 void reset_file_slot(int id) {
     files[id] = slots[id];
     memset(slots[id], 0, SIZE);
 }
-// Low bank bit selects the last committed copy. Higher bits record the
-// one-based extent number. Volatile files use a separate half of the pool.
-static int extent(int id) {
-    if (nodes[id].len >= SIZE)
+// The low bit selects a disk copy. The other bits store a one-based
+// 32 KiB offset into the pool. Temporary files have their own pool.
+static unsigned units(size_t n) {
+    return n < SIZE ? 0 : n / SIZE + 1; // include the trailing zero
+}
+static int extent(int id, size_t len) {
+    unsigned need = units(len);
+    if (!need)
+        return -1;
+    if (nodes[id].len >= SIZE && units(nodes[id].len) >= need)
         return (nodes[id].bank >> 1) - 1;
-    for (int i = 0; i < LARGE_FILES; i++) {
-        bool available = true;
-        for (int j = FIRST; j < SLOTS; j++)
-            if (nodes[j].kind && ramfile[j] == ramfile[id] &&
-                (nodes[j].bank >> 1) == (unsigned)i + 1) {
-                available = false;
-                break;
-            }
-        if (available)
-            return i;
+    unsigned char busy[UNITS] = {0};
+    for (int i = FIRST; i < SLOTS; i++)
+        if (i != id && nodes[i].kind && nodes[i].len >= SIZE && ramfile[i] == ramfile[id])
+            memset(busy + (nodes[i].bank >> 1) - 1, 1, units(nodes[i].len));
+    int prev = (int)(nodes[id].bank >> 1) - 1;
+    if (prev >= 0 && prev + need <= UNITS) {
+        unsigned n = 0;
+        while (n < need && !busy[prev+n])
+            n++;
+        if (n == need)
+            return prev;
+    }
+    unsigned run = 0;
+    for (int i = 0; i < UNITS; i++) {
+        run = busy[i] ? 0 : run + 1;
+        if (run == need)
+            return i + 1 - (int)need;
     }
     return -1;
 }
 static char *backing(int id) {
     if (nodes[id].len < SIZE)
         return slots[id];
-    return large[(ramfile[id] ? LARGE_FILES : 0) + (nodes[id].bank >> 1) - 1];
+    return large[ramfile[id] ? 1 : 0] + ((nodes[id].bank >> 1) - 1) * SIZE;
 }
 bool mounted, can_install;
 const char *disk_status, *fs_error;
@@ -89,7 +103,7 @@ enum {
     GROUP = 16
 };
 _Static_assert(DATA + SLOTS * 2 * (SIZE / 512) <= 224 * 2048, "volume overlaps EFI partition");
-_Static_assert(BULK + LARGE_FILES * 2 * (TEMP_SIZE / 512) <= 352 * 2048, "large files overlap ESP");
+_Static_assert(BULK + 2 * (FILE_POOL / 512) <= 352 * 2048, "large files overlap ESP");
 struct volume {
     uint32_t checksum, magic, seq, flags;
     struct settings settings;
@@ -101,9 +115,9 @@ static union {
     uint8_t raw[STRIDE * 512];
 } block;
 _Static_assert(sizeof(struct volume) <= STRIDE * 512, "volume too large");
-static uint32_t check(const void *p, size_t n) {
+static uint32_t extend_check(uint32_t sum, const void *p, size_t n) {
     const uint8_t *b = p;
-    uint32_t a = 1, c = 0;
+    uint32_t a = sum & 65535, c = sum >> 16;
     while (n--) {
         a = (a + *b++) % 65521;
         c = (c + a) % 65521;
@@ -111,6 +125,9 @@ static uint32_t check(const void *p, size_t n) {
     return (c << 16) | a;
 }
 
+static uint32_t check(const void *p, size_t n) {
+    return extend_check(1, p, n);
+}
 static bool wait_ide(bool data) {
     // Emulated port reads can finish long before a delayed host I/O completes.
     uint64_t until = microseconds() + 2000000;
@@ -191,15 +208,32 @@ static bool identify(void) {
     outb(0x1f7, 0xc6);
     return wait_ide(false);
 }
-static int sector(int i) {
-    if (nodes[i].len >= SIZE)
-        return BULK + (nodes[i].bank - 2) * (TEMP_SIZE / 512);
-    return DATA + (i * 2 + nodes[i].bank) * (SIZE / 512);
+// Retain the physical interleaving of the old 2 MiB banks, even for
+// files spanning several pairs. Never touch the active bank during a write.
+static int sector(int i, unsigned offset) {
+    unsigned bank = nodes[i].bank;
+    if (nodes[i].len < SIZE)
+        return DATA + (i * 2 + bank) * (SIZE / 512) + offset / 512;
+    unsigned pos = ((bank >> 1) - 1) * SIZE + offset;
+    return BULK + (2 * (pos / BANK_BYTES) + (bank & 1)) * (BANK_BYTES / 512)
+                + (pos % BANK_BYTES) / 512;
+}
+static bool file_io(int i, bool write, bool verify) {
+    unsigned end = (nodes[i].len + 512) & ~511U;
+    for (unsigned off = 0; off < end; off += SIZE) {
+        unsigned bytes = MIN(SIZE, end - off);
+        char *src = files[i] + off;
+        if (!transfer(sector(i, off), verify ? (void *)staging : (void *)src, bytes / 512, write))
+            return false;
+        if (verify && memcmp(staging, src, MIN(bytes, nodes[i].len + 1 - off)))
+            return false;
+    }
+    return true;
 }
 static bool store_meta(void) {
     struct volume *v = &block.v;
     v->seq = generation + 1;
-    v->magic = 0x3246424f;
+    v->magic = 0x3346424f;
     memcpy(v->attrs, meta, sizeof meta);
     v->flags = desktop_flags;
     v->settings = prefs;
@@ -236,8 +270,9 @@ static bool load_volume(int bank) {
         return false;
     struct volume *v = &block.v;
     bool old = v->magic == 0x3146424f;
+    bool legacy = old || v->magic == 0x3246424f;
     size_t bytes = old ? offsetof(struct volume, attrs) : sizeof(*v);
-    if ((!old && v->magic != 0x3246424f) || v->seq <= generation ||
+    if ((!legacy && v->magic != 0x3346424f) || v->seq <= generation ||
         v->checksum != check(block.raw + 4, bytes - 4))
         return false;
     struct settings s = v->settings;
@@ -247,20 +282,31 @@ static bool load_volume(int bank) {
     if ((unsigned)s.mode >= 4 || (unsigned)s.accent >= 4 || (unsigned)s.sources > 2 ||
         s.offset > 3155760000LL || s.offset < -3155760000LL)
         return false;
-    bool taken[LARGE_FILES] = {0};
+    bool taken[UNITS] = {0};
     for (int i = 0; i < SLOTS; i++) {
         struct node *f = &v->list[i];
         if (i < FIRST && f->kind != DIR)
             return false;
         if (!f->kind)
             continue;
-        if ((unsigned)f->kind > PACKAGE || f->len >= TEMP_SIZE || f->name[NAMELEN - 1])
+        if ((unsigned)f->kind > PACKAGE || f->len >= FILE_POOL || f->name[NAMELEN - 1])
             return false;
         unsigned index = f->bank >> 1;
         if (f->len >= SIZE) {
-            if (f->kind != TEXT || !index || index > LARGE_FILES || taken[index - 1])
+            if (legacy) {
+                if (!index || index > FILE_POOL / BANK_BYTES || f->len >= BANK_BYTES)
+                    return false;
+                index = (index - 1) * (BANK_BYTES / SIZE) + 1;
+                f->bank = (index << 1) | (f->bank & 1);
+            }
+            unsigned count = units(f->len);
+            if (f->kind != TEXT || !index || index > UNITS || count > UNITS - index + 1)
                 return false;
-            taken[index - 1] = true;
+            for (unsigned j = index-1; j < index-1+count; j++) {
+                if (taken[j])
+                    return false;
+                taken[j] = true;
+            }
         } else if (index)
             return false;
         if (old)
@@ -287,7 +333,7 @@ static bool read_files(void) {
     for (int i = 0; i < SLOTS; i++)
         if (nodes[i].kind >= TEXT) {
             files[i] = backing(i);
-            if (!transfer(sector(i), files[i], nodes[i].len / 512 + 1, false) ||
+            if (!file_io(i, false, false) ||
                 files[i][nodes[i].len] || check(files[i], nodes[i].len) != nodes[i].checksum)
                 return false;
         }
@@ -373,7 +419,7 @@ bool install_system(void) {
     }
     for (int i = FIRST; i < SLOTS; i++)
         if (!ramfile[i] && nodes[i].kind >= TEXT &&
-            !transfer(sector(i), files[i], nodes[i].len / 512 + 1, true))
+            !file_io(i, true, false))
             return false;
     if (!flush() || !store_meta())
         return false;
@@ -434,9 +480,11 @@ static bool valid(int parent, const char *name) {
     fs_error = "Name already in use";
     return lookup(parent, name) < 0;
 }
-static bool put(int id, const char *contents, size_t len) {
+bool change_bytes(int id, size_t offset, const char *contents, size_t count, size_t len) {
+    if (id < FIRST || id >= SLOTS || offset > len || count > len - offset)
+        return false;
     fs_error = "File exceeds volume limit";
-    if (len >= TEMP_SIZE || (len >= SIZE && nodes[id].kind != TEXT))
+    if (len >= FILE_POOL || (len >= SIZE && nodes[id].kind != TEXT))
         return false;
     struct node old = nodes[id];
     struct metadata saved = meta[id];
@@ -444,7 +492,7 @@ static bool put(int id, const char *contents, size_t len) {
         fs_error = "Read-only file";
         return false;
     }
-    int slot = len >= SIZE ? extent(id) : -1;
+    int slot = len >= SIZE ? extent(id, len) : -1;
     if (len >= SIZE && slot < 0) {
         fs_error = "Large file pool full";
         return false;
@@ -452,23 +500,51 @@ static bool put(int id, const char *contents, size_t len) {
     meta[id].mtime = meta[id].ctime = ob_time();
     nodes[id].bank = ((nodes[id].bank ^ 1) & 1) | ((slot + 1) << 1);
     nodes[id].len = len;
-    nodes[id].checksum = ramfile[id] ? 0 : check(contents, nodes[id].len);
-    if (mounted && !ramfile[id]) {
-        memcpy(staging, contents, len);
-        memset(staging + len, 0, 512 - (len % 512));
-        if (failed || !transfer(sector(id), staging, nodes[id].len / 512 + 1, true) || !flush() ||
-            !commit()) {
-            nodes[id] = old;
-            meta[id] = saved;
-            failed = true;
-            fs_error = "Disk error • Restart required";
-            return false;
+    char *before = files[id], *dst = backing(id);
+    // Linkers rewrite many tiny ranges in a pre-sized object. Apply the
+    // difference of the two Adler sums instead of rescanning the entire file.
+    bool patch = !ramfile[id] && old.len == len && count && count < len / 2;
+    uint32_t adjusted = 0;
+    if (patch) {
+        int64_t a = old.checksum & 65535, b = old.checksum >> 16;
+        for (size_t k = 0; k < count; k++) {
+            int delta = (uint8_t)contents[k] - (uint8_t)before[offset + k];
+            a += delta;
+            b += delta * (int64_t)(len - offset - k);
         }
+        adjusted = ((a % 65521 + 65521) % 65521) |
+                   ((uint32_t)((b % 65521 + 65521) % 65521) << 16);
     }
-    files[id] = backing(id);
-    memcpy(files[id], contents, len);
-    files[id][len] = 0;
+    if (dst != before && (offset || count != len))
+        memmove(dst, before, MIN(old.len, len));
+    if (offset > old.len)
+        memset(dst + old.len, 0, offset - old.len);
+    if (count)
+        memmove(dst + offset, contents, count);
+    if (len > old.len && offset + count < len) {
+        size_t begin = MAX(old.len, offset + count);
+        memset(dst + begin, 0, len - begin);
+    }
+    memset(dst + len, 0, 512 - (len % 512));
+    files[id] = dst;
+    nodes[id].checksum = ramfile[id] ? 0 : patch ? adjusted :
+        offset == old.len && old.len ? extend_check(old.checksum, dst + offset, len - offset)
+                                     : check(dst, len);
+    if (mounted && !ramfile[id] && (failed || !file_io(id, true, false) || !flush() || !commit())) {
+        nodes[id] = old;
+        meta[id] = saved;
+        files[id] = before;
+        // The previous catalogue's bank is still intact.
+        if (old.len && !file_io(id, false, false))
+            logline("File recovery read failed");
+        failed = true;
+        fs_error = "Disk error. Restart required";
+        return false;
+    }
     return true;
+}
+static bool put(int id, const char *contents, size_t len) {
+    return change_bytes(id, 0, contents, len, len);
 }
 bool write_bytes(int id, const char *s, size_t len) {
     return id >= FIRST && id < SLOTS && nodes[id].kind == TEXT && put(id, s, len);
@@ -644,7 +720,7 @@ int check_volume(void) {
     if (mounted) {
         if (!transfer(META + (generation % 2) * STRIDE, block.raw, STRIDE, false))
             return -5;
-        if (block.v.magic != 0x3246424f || block.v.seq != generation ||
+        if ((block.v.magic != 0x3246424f && block.v.magic != 0x3346424f) || block.v.seq != generation ||
             block.v.checksum != check(block.raw + 4, sizeof block.v - 4))
             return -5;
     }
@@ -652,15 +728,14 @@ int check_volume(void) {
     for (int i = 0; i < SLOTS; i++)
         if (nodes[i].kind && !ramfile[i]) {
             struct node *f = nodes + i;
-            if (f->len >= TEMP_SIZE || (unsigned)f->parent >= SLOTS || nodes[f->parent].kind != DIR)
+            if (f->len >= FILE_POOL || (unsigned)f->parent >= SLOTS || nodes[f->parent].kind != DIR)
                 return -5;
             if (i && lookup(f->parent, f->name) != i)
                 return -5;
             if (f->kind >= TEXT) {
                 if (check(files[i], f->len) != f->checksum)
                     return -5;
-                if (mounted && (!transfer(sector(i), staging, f->len / 512 + 1, false) ||
-                                check(staging, f->len) != f->checksum))
+                if (mounted && !file_io(i, false, true))
                     return -5;
             }
             total++;

@@ -1,4 +1,5 @@
 /* OB user-mode launcher. Local and online requests use the same pinned distinfo. */
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +21,25 @@ int main(int argc, char **argv) {
             return 1;
         }
         int fd = open(argv[3], O_WRONLY | O_EXCL | O_CREAT, 0600);
-        if (fd < 0 || write(fd, data, size) != size || close(fd)) {
+        if (fd < 0) {
+            perror("distfile");
+            return 1;
+        }
+        for (long offset = 0; offset < size;) {
+            ssize_t n = write(fd, data + offset, size - offset);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n <= 0) {
+                if (!n)
+                    errno = EIO;
+                perror("distfile");
+                close(fd);
+                unlink(argv[3]);
+                return 1;
+            }
+            offset += n;
+        }
+        if (close(fd)) {
             perror("distfile");
             return 1;
         }

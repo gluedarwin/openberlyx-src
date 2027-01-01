@@ -461,7 +461,7 @@ void desktop_keycode(int code, bool down) {
         }
     }
     // Raw editors bind control chords themselves (e.g. mg uses C-x C-c).
-    if (down && control && app == TERMINAL && !overlay && !modal && tty_raw()) {
+    if (down && control && c != 20 && app == TERMINAL && !overlay && !modal && tty_raw()) {
         static const char letters[] = "                qwertyuiop    asdfghjkl     zxcvbnm";
         if (c < sizeof letters - 1 && letters[c] != ' ') {
             char chord_text[] = {(char)(letters[c] - 'a' + 1), 0};

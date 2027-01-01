@@ -5,7 +5,7 @@ import re
 
 ROOT = "/usr/pkgsrc/"
 PREFIX = "/Home/.fix/"
-LIMIT = 2 * 1024 * 1024
+LIMIT = 64 * 1024 * 1024
 CURSES = {"hexedit","nudoku","moon-buggy"}
 PORTS = {
     "hexedit": ("editors/hexedit","Interactive hexadecimal editor"),
@@ -281,7 +281,7 @@ def fetch_sources(port, version, checks, online):
     if any((key,filename) not in checks for key in ("SHA512","BLAKE2s","Size")):
         raise ValueError("requires a distfile with SHA512 and BLAKE2s")
     if int(checks["Size",filename].split()[0]) >= LIMIT:
-        raise ValueError("distfile exceeds the 2 MiB volume limit")
+        raise ValueError("distfile exceeds the available volume limit")
     if online:
         data = download(filename,"distfile")
     else:
@@ -520,6 +520,61 @@ def install_office(mode):
     publish("berlyxoffice", OFFICE, version, [], items)
 
 
+def build_rust(token, options):
+    """Use the guest compiler. A failed build leaves any installed application intact."""
+    if not os.path.isfile("/bin/rustc") or not os.path.isfile("/bin/cargo"):
+        raise ValueError("boot with the Rust SDK to build Rust source")
+    if options not in list(PROFILES.values()):
+        raise ValueError("Rust builds accept --profile=release, size or debug")
+    office = token in (OFFICE, "berlyxoffice")
+    src = os.path.abspath("/Home/berlyxoffice/Cargo.toml" if office else token)
+    if office and not os.path.isfile(src):
+        src = "/usr/src/berlyxoffice/Cargo.toml"
+    if not os.path.isfile(src):
+        raise ValueError("missing source file "+src)
+    manifest = os.path.basename(src) == "Cargo.toml"
+    if office:
+        name = "berlyxoffice"
+    elif manifest:
+        import tomllib
+        name = tomllib.loads(read(src).decode())["package"]["name"]
+    else:
+        name = os.path.splitext(os.path.basename(src))[0]
+    if not simple(name) or (not office and name in ("luma", "berlyxoffice")):
+        raise ValueError("invalid or reserved package name")
+    profile = next(k for k, v in PROFILES.items() if v == options)
+    output = "/tmp/fix-"+os.urandom(5).hex()
+    print("Building "+name+" on OpenBerlyx with Rust", flush=True)
+    try:
+        if manifest:
+            profile = "ob" if office else "dev" if profile == "debug" else "release"
+            directory = os.path.dirname(src)
+            dest = "/tmp/office-target" if office else directory+"/target"
+            argv = ["/bin/cargo", "build", "--offline", "-j1", "--manifest-path", src,
+                    "--target-dir", dest, "--profile", profile]
+            if office:
+                argv += ["--locked", "-p", name]
+            env = dict(os.environ, CARGO_INCREMENTAL="0", RUSTFLAGS="-C linker=gcc")
+            if options == PROFILES["size"] and not office:
+                env["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = "s"
+            if os.spawnve(os.P_WAIT, argv[0], argv, env):
+                raise ValueError("Cargo failed. Check the dependency cache and build output")
+            binary = dest+("/debug/" if profile == "dev" else "/"+profile+"/")+name
+        else:
+            binary = output
+            run("/bin/rustc", "--edition=2024", "-C", "linker=gcc", "-C",
+                "opt-level="+dict(debug="0", size="s", release="2")[profile],
+                src, "-o", binary)
+        data = read(binary)
+        if not data.startswith(b"\x7fELF\x02\x01"):
+            raise ValueError("expected an x86-64 ELF")
+        publish(name, OFFICE if office else "local/"+name, "rust-local", [],
+                {name: (data, 0o755), name+".build": (("Rust "+profile+"\n").encode(), 0o644)})
+    finally:
+        if os.path.exists(output):
+            os.unlink(output)
+
+
 def build_local(filename, options):
     # Use an absolute path so the compiler never parses a filename as a flag.
     source = os.path.abspath(filename)
@@ -752,6 +807,7 @@ def main(args):
                         break
         return
     if cmd not in ("install","remove","sync") or (not args and cmd!="sync"):
+        print("fix build FILE.rs|PATH/Cargo.toml   (Rust SDK, offline dependencies)")
         print("fix build PORT|FILE.c|FILE.cpp --profile=release|size|debug")
         print("--opt=0|1|2|3|s|g --std=c11 --define=NAME=VALUE --undef=NAME")
         print("--warnings --extra --werror --pedantic --debug --static --frame-pointer")
@@ -773,6 +829,10 @@ def main(args):
             if len(names)!=1:
                 raise ValueError("one package per fix.conf line")
             token=names[0]
+        if force_build and (token in (OFFICE, "berlyxoffice") or token.endswith(".rs") or
+                            os.path.basename(token) == "Cargo.toml"):
+            build_rust(token, options)
+            continue
         if force_build and token.endswith(CEXT):
             build_local(token, options)
             continue

@@ -17,6 +17,10 @@ These images show an earlier OpenBerlyx release.
 | [![Task Manager](docs/screenshots/10-task-manager.png)](docs/screenshots/10-task-manager.png) | [![obtop process monitor](docs/screenshots/11-obtop.png)](docs/screenshots/11-obtop.png) |
 | [![Root access with su](docs/screenshots/12-root-password-su.png)](docs/screenshots/12-root-password-su.png) | [![Privilege elevation with dosu](docs/screenshots/13-root-password-dosu.png)](docs/screenshots/13-root-password-dosu.png) |
 
+## Build from source
+
+Open the directory containing this README and the root Makefile. Run `sh setup-debian.sh` on a Debian build machine to install prerequisites, then `make -j4 iso uefi`. See [build instructions](docs/BUILDING.md). The compiler packages belong in `vendor/gcc`. A source distribution should include all files in `vendor/gcc/SHA256SUMS`. The optional additional-apps repository is a separate tree.
+
 ## Start
 
 Extract the entire product archive. Use QEMU for x86-64 with standard VGA, a single CPU, 2 GiB of RAM, and an emulated IDE disk. The included launcher sets these up. Keep the new 512 MiB disk separate from earlier images. This build changes the layout and cannot upgrade a 128 MiB installation in place.
@@ -39,7 +43,7 @@ berlyxoffice
 
 The [additional-apps branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/misc/berlyxoffice) carries the Rust source, build tools and license. The OS downloads verified application files on demand. The launcher and Store use the same installation. The suite includes document, spreadsheet, presentation, database, notebook and PDF editors. Its window and command line run on the OB user ABI. Rust compilation happens during package preparation. No host editor or file server is required.
 
-Run `berlyxoffice eval 41+1` to test the CLI or `fix info berlyxoffice` for its files. Close the suite before `fix remove berlyxoffice`. Removal keeps documents and settings. OB has a per-file limit below 2 MiB and 32 large file slots, so keep documents small and back up valuable data. For an offline install stage the [payload files](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/dist/berlyxoffice) under `/Home/berlyxoffice` and run `fix install --offline berlyxoffice`.
+Run `berlyxoffice eval 41+1` to test the CLI or `fix info berlyxoffice` for its files. Close the suite before `fix remove berlyxoffice`. Removal keeps documents and settings. Large files now share a 64 MiB pool per volume. One file can use up to the largest contiguous free range minus one byte. Back up valuable data before changing releases. For an offline install stage the [payload files](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/dist/berlyxoffice) under `/Home/berlyxoffice` and run `fix install --offline berlyxoffice`.
 
 ## Luma IDE
 
@@ -54,7 +58,7 @@ luma
 
 Try **Tests**, **Debug** or **Run** with the starter project. **File → Install with Fix** writes a source package and installs it. Type `Counter` to open the installed project in its own LuaJIT window. To install a previously built project use `fixpkg install /Home/Counter.obfix`. Projects run with your user permissions. Only open code you trust.
 
-The [additional packages branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/devel/luma) contains the IDE source, tests and packager. `fixpkg install luma` builds the release’s verified source snapshot offline. `fixpkg install --online luma` fetches the matching package from GitHub. `fixpkg rm luma` keeps project directories and separately installed programs. The IDE and Terminal share one foreground command slot.
+The [additional packages branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/devel/luma) contains the IDE source, tests and packager. `fixpkg install luma` builds the release’s verified source snapshot offline. `fixpkg install --online luma` fetches the matching package from GitHub. `fixpkg rm luma` keeps project directories and separately installed programs. The IDE has its own command slot.
 
 ## Bixie
 
@@ -183,6 +187,32 @@ When closing a modified document, choose Save to enter or confirm the file name,
 Use Ctrl+L for an address, Ctrl+R to reload and Page Up or Page Down to scroll. Try `web www.netbsd.org`. The browser lays out HTML and XHTML with a subset of CSS, images and links. QuickJS runs basic scripts against a small DOM. Explicit TypeScript, JSX and TSX script tags use Sucrase and Preact. PHP and WordPress run on the server and send markup to the browser. Complex CSS, cross-origin assets, modern application frameworks, login flows and interactive forms can fail. A text reader remains available as a fallback. Use trusted test pages and avoid private accounts.
 
 The Store features 83 packages, including BerlyxOffice, Luma, 71 native ELF options, nine bundled C/C++ source ports and an online source build. Searches can also return unported NetBSD paths. See docs/workloads.tsv for workload results and docs/ports-results.tsv for installation results. Run `fix install tree` and `fix run tree --version`. Use `fix install --online sysutils/tree` to explicitly request a source build. The ELF route publishes an executable command in /Home/.fix referencing a read-only program and shared libraries in the OS image. Removing it unpublishes the command. No VM is involved inside the guest. Use `fix info NAME` for library requirements.
+
+## Parallel terminal sessions
+
+Press F2 to open Terminal. Use Ctrl+T or the plus button to open up to four tabs. Each numbered tab has its own working directory, command history, terminal settings, input and foreground process tree. For example, leave `python3 -i` open in the first tab, start `obtop` in the second, and run `fixpkg build par --offline --profile=size` in the third. Click the numbered buttons to switch. Use `q` to quit obtop. Closing a tab ends its foreground job.
+
+The scheduler shares one CPU and twelve process slots among the four consoles, Luma, init and child processes. The disk, user files and network resources remain shared. Run one package installation at a time. There is one terminal video surface.
+
+## Rust and Cargo
+
+The optional Rust 1.101.0 developer SDK needs 4 GiB of guest RAM. Prepare the verified upstream toolchain once on the build machine. It is read-only at boot. Compilation and linking run in the OB guest.
+
+```sh
+python3 tools/rust_sdk.py
+OB_RUST="$PWD/build/rust/Rust.ob" sh tools/run.sh --live
+```
+
+In the guest, use `cargo new --vcs none hello`, `fix build hello/Cargo.toml` and `fix run hello`. For a single file use `fix build /Home/sample.rs --profile=size`. Cargo uses offline dependencies. The developer image occupies the memory region used by the 1.5B Bixie model.
+
+`fix build berlyxoffice` selects the workspace in `/Home/berlyxoffice`, requests its locked `ob` profile and only publishes after a successful Cargo build. If the local manifest is absent, it reads the optional workspace mounted at `/usr/src/berlyxoffice`. To prepare that read-only source image from the additional-apps checkout and boot it, run
+
+```sh
+python3 tools/office_source.py ../OBports-pkgs/misc/berlyxoffice
+OB_RUST="$PWD/build/rust/Rust.ob" OB_OFFICE="$PWD/build/rust/OfficeSource.ob" sh tools/run.sh --live
+```
+
+The standard image cannot hold all the registry dependencies and the build output. Use `fix install berlyxoffice` for the precompiled download. A full in-guest Office build is still unsupported.
 
 ## Custom builds on OB
 
