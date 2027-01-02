@@ -9,16 +9,42 @@
 static int pool_pages = USER_MIB * 256;
 static byte low[USER_MIB * 256][PAGE] __attribute__((aligned(PAGE)));
 static byte (*arena)[PAGE] = low;
-static byte used[768 * 256];
+static byte initial_used[768 * 256], *used = initial_used;
+void expand_app_memory(void) {
+    if (extra_mib <= (unsigned)pool_pages / 256 + 2)
+        return;
+    // Keep one ownership byte per physical page in the extent itself.
+    unsigned pages = extra_mib * 256;
+    unsigned reserved = (pages + PAGE - 1) / PAGE;
+    used = (byte *)user_extra;
+    memset(used, 0, pages);
+    arena = (void *)(user_extra + (U)reserved * PAGE);
+    pool_pages = pages - reserved;
+}
 unsigned user_total_kib(void) { return pool_pages * 4; }
 bool rust_memory(void) {
     extern void *model_region(U, U);
-    void *pool = model_region(0x88000000ULL, sizeof used * PAGE);
+    void *pool = model_region(0x88000000ULL, sizeof initial_used * PAGE);
     if (!pool || task)
         return false;
     arena = pool;
-    pool_pages = LEN(used);
+    pool_pages = LEN(initial_used);
     return true;
+}
+// Boot tables take whole pages from the same verified arena as applications.
+// They are permanently reserved and never appear in a user page table.
+void *boot_array(size_t count, size_t width) {
+    static unsigned first;
+    size_t pages = (count * width + PAGE - 1) / PAGE;
+    if (pages > pool_pages - first) {
+        logline("Insufficient memory for process tables");
+        for (;;) asm volatile("cli; hlt");
+    }
+    void *result = arena[first];
+    memset(used + first, 1, pages);
+    memset(result, 0, pages * PAGE);
+    first += pages;
+    return result;
 }
 static unsigned cursor;
 int swap_used;

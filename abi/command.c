@@ -8,7 +8,10 @@ static Image local;
 static struct {
     char lines[8][256];
     int first, count;
-} queues[CLI_COUNT];
+} *queues;
+void allocate_command(void) {
+    queues = boot_array(CLI_COUNT, sizeof *queues);
+}
 #define queued queues[cli_session].lines
 #define head queues[cli_session].first
 #define pending queues[cli_session].count

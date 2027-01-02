@@ -9,24 +9,34 @@ static struct session {
     char output[128][256], line[256], history[16][256];
     unsigned count, hist;
     int recall, pos, folder, scroll, console;
-} sessions[4];
+} *sessions;
+void allocate_sessions(void) {
+    sessions = boot_array(terminal_capacity, sizeof *sessions);
+}
 static int active, total = 1;
 static bool owns_elf(void) {
     return cli_active();
 }
 void terminal_bar(int x, int y) {
-    for (int i = 0; i < total; i++)
-        button(x + i * 54, y, 48, fmt("%d", i + 1), SELECT_TERMINAL + i, i == active);
+    int first = total <= 4 ? 0 : (active / 2) * 2;
+    if (total > 4) {
+        button(x, y, 44, "<", SELECT_TERMINAL + 4, false);
+        button(x + 162, y, 44, ">", SELECT_TERMINAL + 5, false);
+        x += 54;
+    }
+    for (int i = first; i < MIN(total, first + (total > 4 ? 2 : 4)); i++)
+        button(x + (i-first) * 54, y, 48, fmt("%d", i + 1), SELECT_TERMINAL + i-first, i == active);
 }
 void terminal_action(int id) {
     scroll_reset(TERMINAL);
     sessions[active].folder = cwd;
     if (id == NEW_TERMINAL) {
-        if (total == LEN(sessions)) {
-            notice("Four terminal tabs are open");
+        if (total == terminal_capacity) {
+            notice("No free terminal slots in this memory configuration");
             return;
         }
-        bool used[LEN(sessions)] = {0};
+        bool used[terminal_capacity];
+        memset(used, 0, sizeof used);
         for (int i = 0; i < total; i++)
             used[sessions[i].console] = true;
         int free_id = 0;
@@ -47,14 +57,18 @@ void terminal_action(int id) {
             total = 1;
             active = cli_session = 0;
             cwd = HOME;
-            memset(sessions, 0, sizeof sessions);
+            memset(sessions, 0, terminal_capacity * sizeof *sessions);
             running &= ~(1u << TERMINAL);
             open_app(peer);
             return;
         }
         active = MIN(active, total - 1);
-    } else if (id >= SELECT_TERMINAL && id < SELECT_TERMINAL + total)
-        active = id - SELECT_TERMINAL;
+    } else if (id == SELECT_TERMINAL + 4)
+        active = (active + total - 1) % total;
+    else if (id == SELECT_TERMINAL + 5)
+        active = (active + 1) % total;
+    else if (id >= SELECT_TERMINAL && id < SELECT_TERMINAL + 4)
+        active = MIN(total-1, (total > 4 ? active / 2 * 2 : 0) + id - SELECT_TERMINAL);
     cli_session = sessions[active].console;
     cwd = sessions[active].folder;
     if (nodes[cwd].kind != DIR)
@@ -375,7 +389,7 @@ void source_request(const char *port, int action) {
         }
     }
     if (cli_active()) {
-        if (total == LEN(sessions)) {
+        if (total == terminal_capacity) {
             notice("Select an idle terminal tab");
             return;
         }
@@ -418,7 +432,7 @@ void source_request(const char *port, int action) {
 }
 void source_action(int id) {
     if (cli_active()) {
-        if (total == LEN(sessions)) {
+        if (total == terminal_capacity) {
             notice("Select an idle terminal tab");
             return;
         }

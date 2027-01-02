@@ -5,7 +5,8 @@ import re
 
 ROOT = "/usr/pkgsrc/"
 PREFIX = "/Home/.fix/"
-LIMIT = 64 * 1024 * 1024
+_volume = os.statvfs("/Home")
+LIMIT = _volume.f_blocks * _volume.f_frsize
 CURSES = {"hexedit","nudoku","moon-buggy"}
 PORTS = {
     "hexedit": ("editors/hexedit","Interactive hexadecimal editor"),

@@ -5,7 +5,12 @@ typedef struct {
     int src, dst;
     bool temporary;
 } Mount;
-static Mount mounts[PROCESSES + 1][8];
+static Mount (*mounts)[8];
+static bool *in_use;
+void allocate_mounts(void) {
+    in_use = boot_array(PROCESSES + 1, sizeof *in_use);
+    mounts = boot_array(PROCESSES + 1, sizeof *mounts);
+}
 static int tree;
 static Mount *table(void) {
     return mounts[task->domain.mnt];
@@ -70,12 +75,12 @@ static int free_space(bool uts) {
     return -1;
 }
 void namespace_gc(void) {
+    memset(in_use, 0, (PROCESSES + 1) * sizeof *in_use);
+    for (int j = 0; j < PROCESSES; j++)
+        if (processes[j].pid)
+            in_use[processes[j].domain.mnt] = true;
     for (int id = 1; id <= PROCESSES; id++) {
-        bool used = false;
-        for (int j = 0; j < PROCESSES; j++)
-            if (processes[j].pid && processes[j].domain.mnt == id)
-                used = true;
-        if (!used)
+        if (!in_use[id])
             for (int j = 0; j < 8; j++)
                 if (mounts[id][j].src)
                     release_mount(&mounts[id][j]);

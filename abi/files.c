@@ -37,7 +37,11 @@ const char *descriptor_name(File *f) {
         return f->node >= 0 && f->node < SLOTS ? path(f->node) : "[unknown]";
     }
 }
-static File descriptions[FD_COUNT * (PROCESSES + 3)];
+static File *descriptions;
+#define DESCRIPTION_COUNT (FD_COUNT * (PROCESSES + 3))
+void allocate_files(void) {
+    descriptions = boot_array(DESCRIPTION_COUNT, sizeof *descriptions);
+}
 typedef struct {
     File *reader, *writer;
     int head, size, fifo;
@@ -45,7 +49,7 @@ typedef struct {
 } Pipe;
 static Pipe pipes[16];
 static File *new_file(void) {
-    for (int i = 0; i < LEN(descriptions); i++)
+    for (int i = 0; i < DESCRIPTION_COUNT; i++)
         if (!descriptions[i].refs)
             return &descriptions[i];
     return NULL;
@@ -614,11 +618,11 @@ static long io(File *f, U address, U n, bool write, U *pos) {
             return -13;
         if (f->flags & APPEND)
             *pos = length(f);
-        if (*pos >= FILE_POOL - 1)
+        if (*pos >= file_capacity(id) - 1)
             return -27;
         // Complete the copy from user memory before changing any file data.
         static char tmp[256 * 1024];
-        n = MIN(n, MIN(sizeof tmp, FILE_POOL - 1 - *pos));
+        n = MIN(n, MIN(sizeof tmp, file_capacity(id) - 1 - *pos));
         if (from_user(tmp, address, n))
             return -14;
         if (!change_bytes(id, *pos, tmp, n, MAX(*pos + n, length(f))))
@@ -1208,6 +1212,7 @@ long fs_call(Frame *r) {
     case 137:
     case 138: {
         if (r->ax == 137) {
+            f = &temp;
             rc = find(-100, a, 0, &temp);
             if (rc)
                 return rc;
@@ -1215,9 +1220,9 @@ long fs_call(Frame *r) {
             return -9;
         U info[15] = {0x4f42,
                       SIZE,
-                      SLOTS - FIRST,
-                      available(),
-                      available(),
+                      file_capacity(f->node) / SIZE,
+                      file_free_units(f->node),
+                      file_free_units(f->node),
                       SLOTS,
                       available(),
                       1,
@@ -1231,7 +1236,7 @@ long fs_call(Frame *r) {
             return -9;
         if (b & ~1ULL)
             return -95;
-        if (!d || c >= FILE_POOL || d >= FILE_POOL - c)
+        if (!d || c >= file_capacity(f->node) || d >= file_capacity(f->node) - c)
             return -27;
         if (b == 1 || c + d <= length(f))
             return 0;
@@ -1251,7 +1256,7 @@ long fs_call(Frame *r) {
             return -13;
         if (permitted(f->node, 2) || meta[f->node].flags & 48)
             return -13;
-        if (b >= FILE_POOL)
+        if (b >= file_capacity(f->node))
             return -27;
         return change_bytes(f->node, 0, NULL, 0, b) ? 0 : -28;
     }
@@ -1471,7 +1476,7 @@ static long extra_file_call(Frame *r) {
         }
         if ((b & 3) != 1 && (b & 3) != 2)
             return -22;
-        for (int i = 0; i < LEN(descriptions); i++) {
+        for (int i = 0; i < DESCRIPTION_COUNT; i++) {
             File *g = descriptions + i;
             if (g != f && g->refs && g->node == f->node && g->image == f->image &&
                 g->lock && ((b & 2) || g->lock == 2)) {

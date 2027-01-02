@@ -143,10 +143,18 @@ if [ -L "$disk" ]; then
     exit 1
 fi
 if [ ! -e "$disk" ]; then
-    (set -C; umask 077; dd if=/dev/zero of="$disk" bs=1024 count=0 seek=524288 2>/dev/null)
+    mb=${OB_DISK_MB:-512}
+    case "$mb" in ''|*[!0-9]*|0*) echo "Invalid OB_DISK_MB" >&2; exit 1 ;; esac
+    if [ "$mb" -lt 512 ] || [ "$mb" -gt 4476 ] || [ $((mb % 4)) -ne 0 ]; then
+        echo "Choose a multiple of 4 MiB from 512 to 4476 that fits guest RAM" >&2
+        exit 1
+    fi
+    (set -C; umask 077; dd if=/dev/zero of="$disk" bs=1048576 count=0 seek="$mb" 2>/dev/null)
 fi
-if [ ! -f "$disk" ] || [ "$(wc -c < "$disk")" -ne 536870912 ]; then
-    echo "Expected a 512 MiB regular VM image" >&2
+test -f "$disk" || exit 1
+bytes=$(wc -c < "$disk")
+if [ "$bytes" -lt 536870912 ] || [ "$bytes" -gt 4693426176 ] || [ $((bytes % 4194304)) -ne 0 ]; then
+    echo "Invalid OB disk size" >&2
     exit 1
 fi
 set -- "$@" -drive file="$disk",if=none,id=ob,format=raw \

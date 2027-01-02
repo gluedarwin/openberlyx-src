@@ -45,6 +45,27 @@ void abi_init(void) {
     wrmsr(0xc0000084, 0x47700);
     wrmsr(0xc0000080, rdmsr(0xc0000080) | 0x801);
     images_init();
+    extern void expand_app_memory(void);
+    expand_app_memory();
+    extern void allocate_process(void);
+    allocate_process();
+    extern void allocate_system(void);
+    allocate_system();
+    extern void allocate_mounts(void);
+    allocate_mounts();
+    extern void allocate_proc(void);
+    allocate_proc();
+    extern void allocate_files(void);
+    allocate_files();
+    extern void allocate_activity(void);
+    allocate_activity();
+    extern void allocate_command(void);
+    allocate_command();
+    extern void allocate_tty(void);
+    allocate_tty();
+    extern void allocate_sessions(void);
+    allocate_sessions();
+
     system_init();
     install_modules();
     start_init();

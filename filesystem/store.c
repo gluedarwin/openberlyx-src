@@ -21,7 +21,56 @@ static struct metadata fresh(int kind) {
 struct settings prefs;
 uint32_t desktop_flags;
 struct node nodes[SLOTS];
-static char slots[SLOTS][SIZE], large[2][FILE_POOL];
+static char slots[SLOTS][SIZE], fallback[2][BASE_POOL];
+static char *large[2] = {fallback[0], fallback[1]};
+unsigned FILE_POOL = BASE_POOL, temp_pool = BASE_POOL;
+uint64_t extra_base, extra_end, user_extra;
+unsigned extra_mib;
+static unsigned char busy[0x80000000ULL / SIZE];
+unsigned file_capacity(int id) {
+    return id >= 0 && id < SLOTS && ramfile[id] ? temp_pool : FILE_POOL;
+}
+// Pick a whole firmware RAM extent, avoiding the PCI hole and boot payloads.
+// Rust occupies the low expansion region. Loaded models pin their region.
+static void size_pools(void) {
+    extern void *model_region(uint64_t, uint64_t);
+    char rust[4] = {0}, model[4] = {0};
+    bool sdk = fw("opt/ob/rust", rust, sizeof rust) == 1 && *rust == '1';
+    fw("opt/ob/model", model, sizeof model);
+    unsigned best = 0;
+    for (int high = 0; high < 2; high++) {
+        if (high ? *model >= '3' : sdk || *model == '2')
+            continue;
+        uint64_t base = high ? 0x100000000ULL : 0x60000000ULL;
+        unsigned l = 0, r = high ? 12288 : 1280;
+        while (l < r) {
+            unsigned mid = (l + r + 1) / 2;
+            if (model_region(base, (uint64_t)mid * BANK_BYTES))
+                l = mid;
+            else
+                r = mid - 1;
+        }
+        if (l > best) {
+            best = l;
+            extra_base = base;
+        }
+    }
+    if (best < 66) {
+        extra_base = 0;
+        return;
+    }
+    // Keep signed byte offsets representable for legacy desktop clients.
+    unsigned banks = MIN(1023u, sdk && best < 768 ? best / 2 : best / 4);
+    if (banks < 33)
+        banks = best / 2;
+    FILE_POOL = temp_pool = banks * BANK_BYTES;
+    large[0] = (char *)extra_base;
+    large[1] = large[0] + FILE_POOL;
+    user_extra = extra_base + 2ULL * FILE_POOL;
+    extra_end = extra_base + (uint64_t)best * BANK_BYTES;
+    extra_mib = (extra_end - user_extra) >> 20;
+    logline(fmt("RAM file pools %d MiB each", FILE_POOL >> 20));
+}
 static uint8_t staging[SIZE];
 char *files[SLOTS];
 void reset_file_slot(int id) {
@@ -33,18 +82,28 @@ void reset_file_slot(int id) {
 static unsigned units(size_t n) {
     return n < SIZE ? 0 : n / SIZE + 1; // include the trailing zero
 }
+unsigned file_free_units(int id) {
+    if (id < 0 || id >= SLOTS)
+        id = ROOT;
+    unsigned free = file_capacity(id) / SIZE;
+    for (int i = FIRST; i < SLOTS; i++)
+        if (nodes[i].kind && ramfile[i] == ramfile[id])
+            free -= units(nodes[i].len);
+    return free;
+}
 static int extent(int id, size_t len) {
+    unsigned capacity = file_capacity(id) / SIZE;
     unsigned need = units(len);
     if (!need)
         return -1;
     if (nodes[id].len >= SIZE && units(nodes[id].len) >= need)
         return (nodes[id].bank >> 1) - 1;
-    unsigned char busy[UNITS] = {0};
+    memset(busy, 0, capacity);
     for (int i = FIRST; i < SLOTS; i++)
         if (i != id && nodes[i].kind && nodes[i].len >= SIZE && ramfile[i] == ramfile[id])
             memset(busy + (nodes[i].bank >> 1) - 1, 1, units(nodes[i].len));
     int prev = (int)(nodes[id].bank >> 1) - 1;
-    if (prev >= 0 && prev + need <= UNITS) {
+    if (prev >= 0 && prev + need <= capacity) {
         unsigned n = 0;
         while (n < need && !busy[prev+n])
             n++;
@@ -52,7 +111,7 @@ static int extent(int id, size_t len) {
             return prev;
     }
     unsigned run = 0;
-    for (int i = 0; i < UNITS; i++) {
+    for (unsigned i = 0; i < capacity; i++) {
         run = busy[i] ? 0 : run + 1;
         if (run == need)
             return i + 1 - (int)need;
@@ -98,12 +157,12 @@ enum {
     META = 144 * 2048,
     STRIDE = 256,
     DATA = META + 2 * STRIDE,
-    END = 512 * 1024 * 1024 / 512,
+    BASE_END = 512 * 1024 * 1024 / 512,
     BULK = 224 * 2048,
     GROUP = 16
 };
 _Static_assert(DATA + SLOTS * 2 * (SIZE / 512) <= 224 * 2048, "volume overlaps EFI partition");
-_Static_assert(BULK + 2 * (FILE_POOL / 512) <= 352 * 2048, "large files overlap ESP");
+_Static_assert(BULK + 2 * (BASE_POOL / 512) <= 352 * 2048, "large files overlap ESP");
 struct volume {
     uint32_t checksum, magic, seq, flags;
     struct settings settings;
@@ -179,6 +238,7 @@ static bool flush(void) {
     outb(0x1f7, 0xe7);
     return wait_ide(false);
 }
+static unsigned disk_end = BASE_END;
 static bool identify(void) {
     uint16_t id[256], *p = id;
     int n = 256;
@@ -200,13 +260,17 @@ static bool identify(void) {
         model[i] = id[27 + i / 2] >> ((1 - i % 2) * 8);
     for (int i = 19; i >= 0 && serial[i] == ' '; i--)
         serial[i] = 0;
+    unsigned sectors = id[60] | ((unsigned)id[61] << 16);
     if (!eq(serial, "OPENBERLYX-VM") || !eq(model, "QEMU HARDDISK") ||
-        (id[60] | ((unsigned)id[61] << 16)) != END || (id[47] & 255) < GROUP)
+        sectors < BASE_END || (sectors - BASE_END) % 8192 || sectors >= (1u << 28) || (id[47] & 255) < GROUP)
         return false;
     // QEMU IDE supports 16-sector PIO blocks. Fail closed if refused.
     outb(0x1f2, GROUP);
     outb(0x1f7, 0xc6);
-    return wait_ide(false);
+    if (!wait_ide(false))
+        return false;
+    disk_end = sectors;
+    return true;
 }
 // Retain the physical interleaving of the old 2 MiB banks, even for
 // files spanning several pairs. Never touch the active bank during a write.
@@ -215,7 +279,13 @@ static int sector(int i, unsigned offset) {
     if (nodes[i].len < SIZE)
         return DATA + (i * 2 + bank) * (SIZE / 512) + offset / 512;
     unsigned pos = ((bank >> 1) - 1) * SIZE + offset;
-    return BULK + (2 * (pos / BANK_BYTES) + (bank & 1)) * (BANK_BYTES / 512)
+    // Keep the original boot, screenshot and EFI ranges intact.
+    unsigned base = BULK;
+    if (pos >= BASE_POOL) {
+        base = BASE_END;
+        pos -= BASE_POOL;
+    }
+    return base + (2 * (pos / BANK_BYTES) + (bank & 1)) * (BANK_BYTES / 512)
                 + (pos % BANK_BYTES) / 512;
 }
 static bool file_io(int i, bool write, bool verify) {
@@ -282,7 +352,8 @@ static bool load_volume(int bank) {
     if ((unsigned)s.mode >= 4 || (unsigned)s.accent >= 4 || (unsigned)s.sources > 2 ||
         s.offset > 3155760000LL || s.offset < -3155760000LL)
         return false;
-    bool taken[UNITS] = {0};
+    unsigned capacity = FILE_POOL / SIZE;
+    memset(busy, 0, capacity);
     for (int i = 0; i < SLOTS; i++) {
         struct node *f = &v->list[i];
         if (i < FIRST && f->kind != DIR)
@@ -294,18 +365,18 @@ static bool load_volume(int bank) {
         unsigned index = f->bank >> 1;
         if (f->len >= SIZE) {
             if (legacy) {
-                if (!index || index > FILE_POOL / BANK_BYTES || f->len >= BANK_BYTES)
+                if (!index || index > BASE_POOL / BANK_BYTES || f->len >= BANK_BYTES)
                     return false;
                 index = (index - 1) * (BANK_BYTES / SIZE) + 1;
                 f->bank = (index << 1) | (f->bank & 1);
             }
             unsigned count = units(f->len);
-            if (f->kind != TEXT || !index || index > UNITS || count > UNITS - index + 1)
+            if (f->kind != TEXT || !index || index > capacity || count > capacity - index + 1)
                 return false;
             for (unsigned j = index-1; j < index-1+count; j++) {
-                if (taken[j])
+                if (busy[j])
                     return false;
-                taken[j] = true;
+                busy[j] = true;
             }
         } else if (index)
             return false;
@@ -355,6 +426,7 @@ static void defaults(void) {
     }
 }
 void storage_init(void) {
+    size_pools();
     for (int i = 0; i < SLOTS; i++)
         files[i] = slots[i];
     memcpy(original_data, data_start, image_end - data_start);
@@ -363,6 +435,12 @@ void storage_init(void) {
     disk_status = "Live session • No dedicated VM disk";
     if (!identify())
         return;
+    uint64_t disk_pool = BASE_POOL + (uint64_t)(disk_end - BASE_END) * 256;
+    if (disk_pool > FILE_POOL) {
+        disk_status = "Insufficient RAM for this disk • Writes disabled";
+        return;
+    }
+    FILE_POOL = disk_pool;
     disk_status = "Unrecognized disk • Writes disabled";
     if (!transfer(0, block.raw, 1, false))
         return;
@@ -388,17 +466,18 @@ void storage_init(void) {
     disk_status = "OpenBerlyx volume • Persistent";
 }
 bool install_system(void) {
-    if (!can_install || mounted || !identify())
+    unsigned expected = disk_end;
+    if (!can_install || mounted || !identify() || disk_end != expected)
         return false;
     can_install = false;
     disk_status = "Cannot verify disk • Install cancelled";
     // Check the whole target range before the first write.
-    for (int i = 0; i < END; i += STRIDE) {
-        if (!transfer(i, block.raw, MIN(STRIDE, END - i), false)) {
+    for (unsigned i = 0; i < disk_end; i += STRIDE) {
+        if (!transfer(i, block.raw, MIN((unsigned)STRIDE, disk_end - i), false)) {
             logline(fmt("Install cancelled: cannot read sector %d", i));
             return false;
         }
-        for (int j = 0; j < MIN(STRIDE, END - i) * 512; j++)
+        for (unsigned j = 0; j < MIN((unsigned)STRIDE, disk_end - i) * 512; j++)
             if (block.raw[j]) {
                 disk_status = "Disk is not empty • Install cancelled";
                 logline("Install refused: non-empty disk");
@@ -484,7 +563,7 @@ bool change_bytes(int id, size_t offset, const char *contents, size_t count, siz
     if (id < FIRST || id >= SLOTS || offset > len || count > len - offset)
         return false;
     fs_error = "File exceeds volume limit";
-    if (len >= FILE_POOL || (len >= SIZE && nodes[id].kind != TEXT))
+    if (len >= file_capacity(id) || (len >= SIZE && nodes[id].kind != TEXT))
         return false;
     struct node old = nodes[id];
     struct metadata saved = meta[id];

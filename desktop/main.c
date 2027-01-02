@@ -552,7 +552,7 @@ static void action(int id) {
     }
     if (ui_action(id))
         return;
-    if ((id >= NEW_TERMINAL && id < SELECT_TERMINAL + 4) || (id == CLOSE && app == TERMINAL)) {
+    if ((id >= NEW_TERMINAL && id < SELECT_TERMINAL + 6) || (id == CLOSE && app == TERMINAL)) {
         terminal_action(id);
         return;
     }

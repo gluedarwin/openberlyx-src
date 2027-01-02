@@ -11,12 +11,15 @@ static Task *slot(int i) {
 static struct Sample {
     int pid, percent;
     U start, cycles;
-} samples[PROCESSES + LAST_GUI + 1];
+} *samples;
+void allocate_activity(void) {
+    samples = boot_array(PROCESSES + LAST_GUI + 1, sizeof *samples);
+}
 
 void sample_jobs(void) {
     static U then;
     U now = cpu_cycles(), elapsed = now - then;
-    for (int i = 0; i < LEN(samples); i++) {
+    for (int i = 0; i < (PROCESSES + LAST_GUI + 1); i++) {
         Task *t = slot(i);
         struct Sample *s = samples + i;
         if (!t || !t->pid) {
@@ -39,7 +42,9 @@ void snapshot(Activity *out, unsigned uid) {
     out->total = ram_mb * 1024;
     out->used = (U)kernel_end / 1024 - USER_MIB * 1024 + user_total_kib() - user_free_kib();
     if (user_total_kib() > USER_MIB * 1024)
-        out->used += USER_MIB * 1024 + (RUST_SDK_BYTES + 1023) / 1024;
+        out->used += USER_MIB * 1024;
+    if (image_get("/bin/rustc"))
+        out->used += (RUST_SDK_BYTES + 1023) / 1024;
     if (image_get("/usr/src/berlyxoffice/Cargo.toml"))
         out->used += (OFFICE_SOURCE_BYTES + 1023) / 1024;
     out->video = scanout_kib();
@@ -58,7 +63,7 @@ void snapshot(Activity *out, unsigned uid) {
     }
     const char *states[] = {"Exiting", "Running", "Input",    "Event", "Sleeping", "Waiting",
                             "Zombie",  "vfork",   "Download", "Futex", "Joined"};
-    for (int i = 0; i < LEN(samples) && out->count < OB_ROWS; i++) {
+    for (int i = 0; i < (PROCESSES + LAST_GUI + 1) && out->count < OB_ROWS; i++) {
         Task *t = slot(i);
         if (!t || !t->pid)
             continue;
@@ -88,7 +93,7 @@ void snapshot(Activity *out, unsigned uid) {
 int stop_job(int pid, U start, unsigned uid) {
     if (pid <= 1)
         return -1;
-    for (int i = 0; i < LEN(samples); i++) {
+    for (int i = 0; i < (PROCESSES + LAST_GUI + 1); i++) {
         Task *t = slot(i);
         if (!t || t->pid != pid || t->domain.started != start || t->state == TASK_ZOMBIE)
             continue;

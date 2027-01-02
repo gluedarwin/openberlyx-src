@@ -263,7 +263,7 @@ int main(int argc, char **argv) {
                 perror(argv[i]);
                 continue;
             }
-            int list[12];
+            int list[512];
             int n = syscall(OB_CONTROL, OB_USERS, fd, list);
             close(fd);
             for (int j = 0; j < n; j++) {
@@ -392,7 +392,7 @@ int main(int argc, char **argv) {
                info.status, info.address, info.dns, info.rx, info.tx);
     } else if (is("ps") || is("iotop")) {
         puts(is("iotop") ? "PID    READ   WRITTEN   COMMAND" : "PID   PPID    KiB  FDs  COMMAND");
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 512; i++) {
             ProcessInfo *p = &info.procs[i];
             if (!p->pid)
                 continue;

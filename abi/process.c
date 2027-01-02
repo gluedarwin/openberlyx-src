@@ -1,9 +1,21 @@
 #include "internal.h"
 #include <stddef.h>
 
-Task processes[PROCESSES];
+Task *processes;
+int PROCESSES, CLI_COUNT, terminal_capacity;
+static int next_pid;
+void allocate_process(void) {
+    // Budget one task per two MiB of application RAM. Reserve half the
+    // slots for forks, services and init even with every console occupied.
+    PROCESSES = user_total_kib() / 2048;
+    CLI_COUNT = PROCESSES / 2;
+    terminal_capacity = CLI_COUNT - 1;
+    processes = boot_array(PROCESSES, sizeof *processes);
+    next_pid = 110 + CLI_COUNT;
+    logline(fmt("Task capacity %d, terminal tabs %d", PROCESSES, terminal_capacity));
+}
 static Task staging;
-static int next_pid = 110;
+
 Task *find_pid(int pid) {
     for (int i = 0; i < PROCESSES; i++)
         if (processes[i].pid == pid && pid)

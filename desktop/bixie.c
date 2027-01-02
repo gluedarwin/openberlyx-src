@@ -141,7 +141,10 @@ void bixie_init(void) {
         if (i == 2 && compiler)
             continue; // developer memory occupies this model's address range
         uint64_t addr = i == 1 ? 0x40000000ULL : i == 2 ? 0x60000000ULL : 0x100000000ULL;
-        regions[i] = model_region(addr, qwen_space(qwen + i - 1));
+        uint64_t bytes = qwen_space(qwen + i - 1);
+        if (addr < extra_end && addr + bytes > extra_base)
+            continue;
+        regions[i] = model_region(addr, bytes);
         if (regions[i])
             logline(fmt("%s memory available", model_name(i)));
     }

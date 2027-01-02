@@ -9,12 +9,18 @@ static struct {
     unsigned tty[9];
     char cell[ROWS][COLS + 1];
     int x, y, rows, state, param[6], index, save_x, save_y;
-} terminals[CLI_COUNT+1];
+} *terminals;
+unsigned *tty_uid, *tty_gid;
+void allocate_tty(void) {
+    terminals = boot_array(CLI_COUNT + 1, sizeof *terminals);
+    tty_uid = boot_array(CLI_COUNT + 1, sizeof *tty_uid);
+    tty_gid = boot_array(CLI_COUNT + 1, sizeof *tty_gid);
+}
 #define vt terminals[cli_session]
 static void blank(int row) {
     memset(vt.cell[row], ' ', COLS);
 }
-unsigned tty_uid[CLI_COUNT+1], tty_gid[CLI_COUNT+1];
+
 void tty_reset(void) {
     tty_uid[cli_session] = tty_gid[cli_session] = 1000;
     memset(&vt, 0, sizeof vt);

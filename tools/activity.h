@@ -1,7 +1,7 @@
 #ifndef OB_ACTIVITY_H
 #define OB_ACTIVITY_H
 #include <stdint.h>
-enum { OB_SNAPSHOT = 0x4f53, OB_END_TASK, OB_ROWS = 16 };
+enum { OB_SNAPSHOT = 0x4f53, OB_END_TASK, OB_ROWS = 512 };
 typedef struct {
     int pid, parent, uid, nice, background, killable, kib, cpu, fds, window;
     uint64_t start, cpu_cs, read, written;

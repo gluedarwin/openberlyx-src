@@ -33,7 +33,7 @@ long berlyx_utils_call(Frame *r) {
         return page_call(r);
     }
     case OB_SNAPSHOT: {
-        Activity snap;
+        static Activity snap;
         if (b != sizeof snap)
             return -22;
         snapshot(&snap, task->domain.uid);

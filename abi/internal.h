@@ -14,9 +14,6 @@ enum {
     STACK_MAX = 8 * 1024 * 1024,
     PAGE = 4096,
     PT_COUNT = 4, // only the roots, allocate leaf tables on demand
-    PROCESSES = 12,
-    CLI_COUNT = 5, // four terminal consoles and Luma
-    SERVICE = CLI_COUNT,
     FD_COUNT = 64,
     MAX_IMAGES = 5120,
     USER_MIB = 208,
@@ -97,9 +94,11 @@ bool console_input(const Task *t);
 unsigned user_free_kib(void), user_total_kib(void);
 bool rust_memory(void);
 long fetch_user(const char *, U, U, bool);
-extern Task *task, processes[PROCESSES];
+extern Task *task, *processes;
+extern int PROCESSES, CLI_COUNT;
+#define SERVICE CLI_COUNT
 extern int cli_session;
-extern unsigned tty_uid[], tty_gid[];
+extern unsigned *tty_uid, *tty_gid;
 void socket_drop(File *f);
 int socket_create(U, U, U);
 int socket_pair(U, U, U, int *);
@@ -144,7 +143,7 @@ void cli_key(int act, const char *text);
 int cli_active(void);
 void start_init(void);
 Task *find_pid(int);
-extern char hostnames[PROCESSES + 1][65];
+extern char (*hostnames)[65];
 void system_init(void);
 void install_modules(void);
 const char *module_status(void);

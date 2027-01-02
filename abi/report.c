@@ -1,10 +1,11 @@
 #include "tools/obtools/report.h"
 #include "internal.h"
-_Static_assert(LEN(((Report *)0)->procs) == PROCESSES, "process report capacity");
+
 long read_report(U dest, U len) {
     if (len != sizeof(Report))
         return -22;
-    Report info = {.mem = ram_mb * 1024,
+    static Report info;
+    info = (Report){.mem = ram_mb * 1024,
                    .available = user_free_kib(),
                    .capacity = SLOTS - FIRST,
                    .slots = available(),
@@ -23,6 +24,7 @@ long read_report(U dest, U len) {
         Task *t = processes + i;
         if (!t->pid)
             continue;
+        if (i >= LEN(info.procs)) break;
         ProcessInfo *p = &info.procs[i];
         p->pid = t->pid;
         p->ppid = t->ppid;
@@ -53,7 +55,7 @@ long control(U op, U arg, U size) {
     }
     if (op == OB_FILE) {
         extern const char *descriptor_name(File *);
-        for (U i = arg; i < PROCESSES * FD_COUNT; i++) {
+        for (U i = arg; i < (U)PROCESSES * FD_COUNT; i++) {
             Task *p = processes + i / FD_COUNT;
             if (!p->pid || (task->domain.uid && task->domain.uid != p->domain.uid))
                 continue;
@@ -70,7 +72,7 @@ long control(U op, U arg, U size) {
         if (arg >= FD_COUNT || !task->fd[arg])
             return -9;
         File *f = task->fd[arg];
-        int list[PROCESSES] = {0}, count = 0;
+        int list[512], count = 0;
         for (int i = 0; i < PROCESSES; i++) {
             Task *p = processes + i;
             if (!p->pid || p == task)
@@ -81,7 +83,7 @@ long control(U op, U arg, U size) {
                 if (x && x->node == f->node && x->image == f->image && x->channel == f->channel)
                     found = true;
             }
-            if (found)
+            if (found && count < LEN(list))
                 list[count++] = p->pid;
         }
         return to_user(size, list, count * sizeof(int)) ? -14 : count;

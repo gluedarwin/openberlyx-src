@@ -43,7 +43,7 @@ berlyxoffice
 
 The [additional-apps branch](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/misc/berlyxoffice) carries the Rust source, build tools and license. The OS downloads verified application files on demand. The launcher and Store use the same installation. The suite includes document, spreadsheet, presentation, database, notebook and PDF editors. Its window and command line run on the OB user ABI. Rust compilation happens during package preparation. No host editor or file server is required.
 
-Run `berlyxoffice eval 41+1` to test the CLI or `fix info berlyxoffice` for its files. Close the suite before `fix remove berlyxoffice`. Removal keeps documents and settings. Large files now share a 64 MiB pool per volume. One file can use up to the largest contiguous free range minus one byte. Back up valuable data before changing releases. For an offline install stage the [payload files](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/dist/berlyxoffice) under `/Home/berlyxoffice` and run `fix install --offline berlyxoffice`.
+Run `berlyxoffice eval 41+1` to test the CLI or `fix info berlyxoffice` for its files. Close the suite before `fix remove berlyxoffice`. Removal keeps documents and settings. The large-file pool scales with guest RAM and the dedicated disk. One file can use up to the largest contiguous free range minus one byte. Back up valuable data before changing releases. For an offline install stage the [payload files](https://github.com/gluedarwin/openberlyx-src/tree/OBports-pkgs/dist/berlyxoffice) under `/Home/berlyxoffice` and run `fix install --offline berlyxoffice`.
 
 ## Luma IDE
 
@@ -190,9 +190,17 @@ The Store features 83 packages, including BerlyxOffice, Luma, 71 native ELF opti
 
 ## Parallel terminal sessions
 
-Press F2 to open Terminal. Use Ctrl+T or the plus button to open up to four tabs. Each numbered tab has its own working directory, command history, terminal settings, input and foreground process tree. For example, leave `python3 -i` open in the first tab, start `obtop` in the second, and run `fixpkg build par --offline --profile=size` in the third. Click the numbered buttons to switch. Use `q` to quit obtop. Closing a tab ends its foreground job.
+Press F2 to open Terminal. Use Ctrl+T or the plus button to open a tab. After four tabs, use the arrows to switch between groups. The kernel sizes its process and console tables from available application RAM at boot. Each numbered tab has its own working directory, command history, terminal settings, input and foreground process tree. For example, leave `python3 -i` open in the first tab, start `obtop` in the second, and run `fixpkg build par --offline --profile=size` in the third. Click the numbered buttons to switch. Use `q` to quit obtop. Closing a tab ends its foreground job.
 
 The scheduler shares one CPU and twelve process slots among the four consoles, Luma, init and child processes. The disk, user files and network resources remain shared. Run one package installation at a time. There is one terminal video surface.
+
+## Storage and task sizing
+
+Use `OB_RAM_MB=2048 OB_DISK_MB=576 sh run.sh --install` in a fresh directory with the ISO and launcher. This creates a sparse NewDisk.raw with a 96 MiB persistent large-file pool. Use the same RAM or more on later boots. Existing images are never resized. A dedicated 512 MiB disk retains its 64 MiB pool. Each additional 4 MiB adds 2 MiB of file capacity and 2 MiB of recovery data. Live sessions without a disk use RAM for both pools.
+
+The kernel checks the firmware memory map and reserves space for the boot payloads. Extra file and process memory can occupy an unloaded Bixie model region. Boot with OB_MODEL to reserve a specific model first. The kernel refuses to mount a disk whose pool exceeds available backing RAM. The current contiguous layout supports up to 2046 MiB per pool and still has 1024 filesystem nodes shared with system entries. A write needs space for a trailing byte. Use backups and disposable test disks.
+
+Each 2 MiB of application RAM budgets one process slot. Half the slots, less one for Luma, can host terminal sessions. Jobs still share a single CPU and the guest page allocator. Each address space is below 2 GiB. Resource monitors return up to 512 rows. The serial boot log gives the actual process and tab counts.
 
 ## Rust and Cargo
 

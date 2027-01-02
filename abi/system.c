@@ -1,7 +1,11 @@
 #include "internal.h"
 #include "web.h"
 
-char hostnames[PROCESSES + 1][65] = {"openberlyx"};
+char (*hostnames)[65];
+void allocate_system(void) {
+    hostnames = boot_array(PROCESSES + 1, sizeof *hostnames);
+    copy(hostnames[0], "openberlyx");
+}
 char system_log[8192];
 unsigned log_used;
 void kernel_log(const char *s) {
@@ -56,7 +60,7 @@ void domain_init(Task *t, char **v, int argc) {
     for (int i = 0; i < 16; i++)
         d->limit[i][0] = d->limit[i][1] = i == 3   ? STACK_MAX
                                           : i == 7 ? FD_COUNT
-                                          : i == 6 ? PROCESSES
+                                          : i == 6 ? (U)PROCESSES
                                                    : ~0ULL;
     const char *name = argc ? v[0] : "";
     for (const char *p = name; *p; p++)
@@ -97,7 +101,7 @@ static long limits(Task *t, U resource, U set, U get) {
         if (pair[0] > pair[1])
             return -22;
         if ((task->domain.uid && pair[1] > prev[1]) || (resource == 7 && pair[1] > FD_COUNT) ||
-            (resource == 6 && pair[1] > PROCESSES))
+            (resource == 6 && pair[1] > (U)PROCESSES))
             return -1;
     }
     if (get && to_user(get, prev, sizeof pair))

@@ -2,7 +2,11 @@
 // Kernel-generated directories share the path walker with ordinary files.
 // ramfile entries are excluded from both catalogues and the IDE data banks.
 int proc, dev;
-static int pid_dirs[PROCESSES], pid_cache[PROCESSES], sys_kernel;
+static int *pid_dirs, *pid_cache, sys_kernel;
+void allocate_proc(void) {
+    pid_dirs = boot_array(PROCESSES, sizeof(int));
+    pid_cache = boot_array(PROCESSES, sizeof(int));
+}
 int new_ram(int parent, const char *name, unsigned mode, int device) {
     if (parent < 0 || nodes[parent].kind != DIR)
         return -1;
